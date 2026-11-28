@@ -25,7 +25,7 @@ async function callServer(msg) {
     try { json = await r.json(); } catch (e) { /* khong phai JSON */ }
     return { status: r.status, json };
   } catch (e) {
-    return { networkError: `Khong ket noi duoc server QC (${cfg.serverUrl}). Da chay scripts/run_server.py chua? (${e.message})` };
+    return { networkError: `Khong ket noi duoc server QC (${cfg.serverUrl}). Server chua chay: mo terminal o thu muc repo va chay `docker compose up -d`. (${e.message})` };
   }
 }
 
@@ -34,6 +34,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'qc-call') {
     callServer(msg).then(sendResponse);
     return true;                       // tra loi bat dong bo
+  }
+  if (msg.type === 'qc-open-options') {
+    chrome.runtime.openOptionsPage();
+    sendResponse({ ok: true });
+    return false;
   }
   if (msg.type === 'qc-settings') {
     chrome.storage.local.get(DEFAULTS).then((cfg) => sendResponse({ policy: cfg.policy, serverUrl: cfg.serverUrl }));

@@ -12,6 +12,38 @@
   let host = null;
   let els = {};
 
+  // Chu thich ngan cho tung loai co (hien khi re chuot vao nhan loc va ten loi)
+  const ISSUE_HELP = {
+    LOW_LIDAR_PTS: 'Box chứa quá ít điểm LiDAR so với vật cùng loại ở khoảng cách đó: box lệch, thừa hoặc vật không tồn tại.',
+    BAD_SIZE: 'Kích thước ngoài khoảng của class (bảng 4.3 trong guideline).',
+    OVERLAP: 'Hai box chồng lên nhau nhiều bất thường.',
+    HEADING_REVERSED: 'Hướng box ngược với hướng xe đang chạy (cần ego pose).',
+    BOX_OFFSET: 'Tâm box lệch khỏi đám điểm LiDAR.',
+    TRACK_SIZE_DRIFT: 'Kích thước đổi giữa các keyframe của cùng một track (guideline: giữ nguyên ±5%).',
+    YAW_JUMP: 'Hướng (yaw) nhảy đột ngột giữa hai keyframe.',
+    IMPLAUSIBLE_MOTION: 'Vận tốc suy ra từ các keyframe vô lý với loại vật này.',
+    LONG_OCCLUSION: 'Bị che quá 6 keyframe mà vẫn giữ cùng ID: nên kết thúc track và tạo track mới.',
+    OUT_OF_SCOPE: 'Box nằm ngoài phạm vi gán nhãn của class (50/40/30 m); lẽ ra phải đặt Outside.',
+  };
+  const helpOf = (i) => ISSUE_HELP[i] || i;
+
+  /** Loi ket noi / token: tra ve huong dan co nut mo Tuy chon. */
+  function fixHint(err) {
+    if (/Token khong hop le/i.test(err)) return 'Token sai hoặc chưa dán. Chạy scripts/copy_token.ps1 rồi dán vào Tùy chọn.';
+    if (/Khong ket noi duoc server/i.test(err)) return 'Server QC chưa chạy: mở terminal ở thư mục repo, chạy "docker compose up -d", rồi bấm Chạy QC lại.';
+    return '';
+  }
+
+  /** Nhay toi loi truoc / sau trong danh sach dang hien (theo thu tu hien thi). */
+  function step(dir) {
+    const r = state.last && state.last.result;
+    if (!r) return;
+    const flat = L.groupByFrame(L.filterItems(r.items, state.filter), state.uiIds).flatMap((g) => g.items);
+    if (!flat.length) return;
+    const at = flat.findIndex((it) => it.token === state.active);
+    go(flat[at < 0 ? (dir > 0 ? 0 : flat.length - 1) : (at + dir + flat.length) % flat.length]);
+  }
+
   // ---------------------------------------------------------------- ket noi
   const STALE = 'Extension vừa được nạp lại hoặc cập nhật. Hãy tải lại trang (F5) rồi thử lại.';
   function friendly(e) {
@@ -205,7 +237,12 @@
 
     const status = [];
     if (state.busy || state.msg) status.push(h('div', { class: 'msg' }, state.msg));
-    if (state.err) status.push(h('div', { class: 'msg err' }, state.err));
+    if (state.err) {
+      status.push(h('div', { class: 'msg err' }, state.err));
+      const hint = fixHint(state.err);
+      if (hint) status.push(h('div', { class: 'warnbox' }, hint, ' ',
+        h('button', { class: 'b', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')));
+    }
     if (r) {
       status.push(h('div', { class: 'msg' }, `${r.summary.cuboids} cuboid, ${r.summary.flagged} bị cờ` +
         (state.lastApply ? ` | sẽ tự sửa ${r.stats.applied}, giữ lại ${r.stats.skipped} gợi ý cho người quyết định` : '')));
@@ -219,6 +256,7 @@
     const chips = h('div', { class: 'chips' }, issues.map((i) => h('span', {
       class: 'chip' + (state.filter.issue === i ? ' on' : ''),
       onclick: () => { state.filter.issue = state.filter.issue === i ? '' : i; render(); },
+      title: helpOf(i),
     }, `${i} ${issueCounts()[i]}`)));
 
     const sevSel = h('select', { onchange: (e) => { state.filter.severity = e.target.value; render(); } },
@@ -235,7 +273,7 @@
                       `ID đối tượng hiển thị ở danh sách bên phải của CVAT (track ${it.track_id !== null && it.track_id !== undefined ? it.track_id : '-'})` },
           cid === null ? '?' : '#' + cid),
         h('div', { class: 'grow' },
-          h('div', { class: 't' }, it.issues.join(', ')),
+          h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join('\n') }, it.issues.join(', ')),
           h('div', { class: 'm' }, `${it.label} · ${it.severity}` + (it.pos ? ` · x=${it.pos[0]}, y=${it.pos[1]} (${it.dist} m)` : '')),
           h('div', { class: 'note' }, it.notes[0] || ''),
           it.fix ? h('div', { class: 'fix' }, it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
@@ -248,7 +286,10 @@
           `Frame ${g.frame}`, h('span', { class: 'c' }, `${g.items.length} lỗi`)),
         ...g.items.map(itemRow)]));
 
-    put(els.panel, header, buttons, ...status, r ? chips : null, r ? h('div', { class: 'row' }, sevSel) : null, list);
+    put(els.panel, header, buttons, ...status, r ? chips : null, r ? h('div', { class: 'row' }, sevSel,
+      h('button', { class: 'b', title: 'Lỗi trước', onclick: () => step(-1) }, '◀ Trước'),
+      h('button', { class: 'b', title: 'Lỗi sau', onclick: () => step(1) }, 'Sau ▶'),
+      h('span', { class: 'm' }, `${items.length} lỗi`)) : null, list);
   }
 
   // ---------------------------------------------------------------- hanh dong
