@@ -61,7 +61,15 @@ def pick_items(merged, max_items):
     return chosen
 
 
-def build(root, version, max_items, report_path):
+def choose(merged, max_items, only=None):
+    """only: tap {(annotation_token, issue)} (mau ngau nhien tu review_sample.py) -> lay dung cac co do, khong cat theo
+    max_items va khong dung pick_items (thien lech). Khong co only: hanh vi cu."""
+    if only is not None:
+        return sorted((r for r in merged if (r[1], r[3]) in only), key=lambda r: (SEV[r[4]], r[3]))
+    return pick_items(merged, max_items)
+
+
+def build(root, version, max_items, report_path, only=None):
     ctx = {}
     rows = qc.run(root, version, report_path, quiet=True, ctx_out=ctx)
     sugg = fixes.build_suggestions(ctx)
@@ -79,7 +87,7 @@ def build(root, version, max_items, report_path):
             by_sample[a["sample_token"]].append(a)
 
     merged = merge_rows(rows)
-    chosen = pick_items(merged, max_items)
+    chosen = choose(merged, max_items, only)
     rng = random.Random(0)
     items = []
     n_pts = 0
@@ -136,11 +144,17 @@ def main():
     ap.add_argument("--out", default=str(paths.DATA / "viewer.html"))
     ap.add_argument("--report", default=str(paths.DATA / "report.csv"))
     ap.add_argument("--max", type=int, default=400, help="so loi toi da dua vao viewer")
+    ap.add_argument("--only", help="CSV mau tu review_sample.py: chi dua dung cac co nay vao viewer (de do precision)")
     ap.add_argument("--config")
     args = ap.parse_args()
     if args.config:
         qc.apply_config(args.config)
-    data = build(args.dataroot, args.version, args.max, args.report)
+    only = None
+    if args.only:
+        import csv
+        with open(args.only, encoding="utf-8-sig", newline="") as f:
+            only = {(r["annotation_token"], r["issue"]) for r in csv.DictReader(f)}
+    data = build(args.dataroot, args.version, args.max, args.report, only)
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "template.html"), encoding="utf-8") as f:
         html = f.read()

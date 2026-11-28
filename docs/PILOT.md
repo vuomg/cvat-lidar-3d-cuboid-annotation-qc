@@ -32,6 +32,21 @@ de tinh IoU khi gold da duoc chot. IoU thuan khong thay loi lat 180 do nen luon 
 3. Ghi log moi task theo [`pilot_log_template.csv`](pilot_log_template.csv), roi: `python -m cuboidqc.evaluation.pilot_metrics pilot_log.csv`.
 4. So `decisions.csv` voi tung loai loi de chinh nguong (`sweep.py`, `config.json`) **truoc** pilot chinh, khong chinh giua chung.
 
+## 3b. Do precision that bang mau ngau nhien (lam truoc pilot)
+Viewer mac dinh chi lay cac co dau tien (thien lech), nen **khong dung de uoc luong precision**. Dung mau phan tang:
+```
+python -m cuboidqc.core.qc --dataroot <nuScenes> --out data/report.csv
+python -m cuboidqc.evaluation.review_sample --report data/report.csv --n 100          # data/review_sample.csv (+ _meta.json)
+python -m cuboidqc.viewer.build --dataroot <nuScenes> --report data/report.csv --only data/review_sample.csv --out data/review_viewer.html
+```
+Nguoi duyet mo `review_viewer.html`, bam Loi that / Bao nham / Bo qua cho tung co, xuat `decisions.csv`, roi:
+```
+python -m cuboidqc.evaluation.precision --decisions decisions.csv --meta data/review_sample_meta.json
+```
+In precision tung tang (loai loi x muc do) kem khoang tin cay 95% va con so tong co trong so. Voi 100 co chia cho 9 tang
+(~12 co/tang) khoang tin cay con rong (cung cuc +-25 diem %): chi du de thay tang nao tot/te ro rang, chua du de chinh ngung tinh.
+`--report` cua viewer la file dau ra cua lan chay QC, khong phai mau (mau di qua `--only`).
+
 ## 4. Tieu chi thanh cong (de xuat, thong nhat truoc khi bat dau)
 - So vong tra lai giam >= 30% va 95% CI cua chenh lech khong chua 0.
 - IoU 3D cua nhan cuoi tang >= 0.05 va CI khong chua 0.
