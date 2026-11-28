@@ -172,7 +172,7 @@ class TestSizeRanges(unittest.TestCase):
     def test_data_driven_range(self):
         rows = [("vehicle.car", 1.9, 4.5, 1.6)] * qc.MIN_SAMPLES_FOR_STATS
         dims, src = qc.build_size_ranges(rows)["vehicle.car"]
-        self.assertEqual(src, "data n=%d" % qc.MIN_SAMPLES_FOR_STATS)
+        self.assertTrue(src.startswith("data n=%d" % qc.MIN_SAMPLES_FOR_STATS))
         self.assertAlmostEqual(dims[0][0], 1.9)
         self.assertAlmostEqual(dims[1][1], 4.5)
 
@@ -181,6 +181,47 @@ class TestSizeRanges(unittest.TestCase):
         lo, hi = qc.build_size_ranges(rows)["c"][0][0]
         self.assertGreaterEqual(lo, 0.0)
         self.assertGreater(hi, 0.1 + 0.01 * (qc.MIN_SAMPLES_FOR_STATS - 1) - 0.02)
+
+
+class TestTrackCounting(unittest.TestCase):
+    """Cac box cung track gan nhu giong het nhau: so VAT THE (track), khong phai so box, quyet dinh co du mau khong."""
+
+    def _rows(self, n_boxes, n_tracks, cat="vehicle.car"):
+        return [(cat, 1.9, 4.5, 1.6, "t%d" % (i % n_tracks)) for i in range(n_boxes)]
+
+    def test_many_boxes_few_tracks_falls_back_to_prior(self):
+        r = qc.build_size_ranges(self._rows(500, qc.MIN_TRACKS_FOR_STATS - 1))
+        self.assertEqual(r["vehicle.car"][1], "prior")
+        self.assertEqual(r["vehicle.car"][0], qc.PRIOR_SIZE["vehicle.car"])
+
+    def test_few_tracks_unknown_class_is_absent(self):
+        self.assertEqual(qc.build_size_ranges(self._rows(500, 2, cat="khong.biet")), {})
+
+    def test_enough_boxes_and_tracks_uses_data(self):
+        src = qc.build_size_ranges(self._rows(500, qc.MIN_TRACKS_FOR_STATS))["vehicle.car"][1]
+        self.assertTrue(src.startswith("data n=500"))
+        self.assertIn("tracks=%d" % qc.MIN_TRACKS_FOR_STATS, src)
+
+    def test_enough_tracks_but_too_few_boxes_still_prior(self):
+        r = qc.build_size_ranges(self._rows(qc.MIN_TRACKS_FOR_STATS, qc.MIN_TRACKS_FOR_STATS))
+        self.assertLess(qc.MIN_TRACKS_FOR_STATS, qc.MIN_SAMPLES_FOR_STATS)
+        self.assertEqual(r["vehicle.car"][1], "prior")
+
+    def test_rows_without_track_count_as_distinct(self):          # tuong thich nguoc voi dinh dang 4 phan tu
+        rows = [("vehicle.car", 1.9, 4.5, 1.6)] * qc.MIN_SAMPLES_FOR_STATS
+        self.assertTrue(qc.build_size_ranges(rows)["vehicle.car"][1].startswith("data"))
+
+    def test_class_medians_follow_same_rule(self):
+        few = [ann("a%d" % i, size=(2.5, 9.0, 3.0), instance_token="T%d" % (i % 2)) for i in range(200)]
+        m = fixes.class_medians(few, ["vehicle.car"] * 200)
+        lo, hi = qc.PRIOR_SIZE["vehicle.car"][1]
+        self.assertAlmostEqual(m["vehicle.car"][1], (lo + hi) / 2)           # prior, khong phai 9.0
+        many = [ann("a%d" % i, size=(2.5, 9.0, 3.0), instance_token="T%d" % (i % qc.MIN_TRACKS_FOR_STATS))
+                for i in range(200)]
+        self.assertAlmostEqual(fixes.class_medians(many, ["vehicle.car"] * 200)["vehicle.car"][1], 9.0)
+
+    def test_setting_is_configurable(self):
+        self.assertIn("MIN_TRACKS_FOR_STATS", qc.CONFIG_KEYS)
 
 
 class TestCheckSize(unittest.TestCase):

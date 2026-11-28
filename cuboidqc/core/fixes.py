@@ -25,12 +25,13 @@ def box_of(a, yaw=None):
 
 
 def class_medians(anns, cats):
-    by = defaultdict(list)
+    by, tracks = defaultdict(list), defaultdict(set)
     for a, c in zip(anns, cats):
         by[c].append(a["size"])
+        tracks[c].add(a.get("instance_token", a["token"]))
     med = {}
     for c, vals in by.items():
-        if len(vals) >= qc.MIN_SAMPLES_FOR_STATS:
+        if len(vals) >= qc.MIN_SAMPLES_FOR_STATS and len(tracks[c]) >= qc.MIN_TRACKS_FOR_STATS:
             med[c] = [qc.percentile(sorted(v[i] for v in vals), 50) for i in range(3)]
         elif c in qc.PRIOR_SIZE:
             med[c] = [(lo + hi) / 2 for lo, hi in qc.PRIOR_SIZE[c]]

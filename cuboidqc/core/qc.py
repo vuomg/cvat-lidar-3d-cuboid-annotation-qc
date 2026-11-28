@@ -90,7 +90,8 @@ MOVING_CLASSES = ("vehicle.car", "vehicle.truck", "vehicle.bus", "vehicle.constr
 MIN_SPEED = 1.5            # m/s: cham hon thi khong xac dinh duoc huong di chuyen (xe do)
 HEADING_FLIP_DEG = 120     # lech >= 120 do so voi van toc => nguoc chieu (sweep: GT chi co 1 co o 105-150)
 HEADING_ERR_SPEED = 3.0    # nhanh hon (m/s) thi ERROR, con lai WARNING
-MIN_SAMPLES_FOR_STATS = 50 # >= n mau thi dung phan vi tu du lieu
+MIN_SAMPLES_FOR_STATS = 50 # >= n mau thi dung phan vi tu du lieu ...
+MIN_TRACKS_FOR_STATS = 30  # ... VA >= n vat the (track) khac nhau: box cung track gan nhu giong het nhau
 PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
@@ -198,20 +199,24 @@ def check_lidar(a, cat, dist, vis, expect):
 
 
 def build_size_ranges(rows):
-    """rows: list of (cat, w, l, h). Tra {cat: (((lo,hi),)*3, nguon)}."""
-    by_cat = defaultdict(list)
-    for cat, w, l, h in rows:
+    """rows: list of (cat, w, l, h[, track]). Tra {cat: (((lo,hi),)*3, nguon)}.
+    Chi dung thong ke tu du lieu khi du box VA du track (vat the); thieu thi dung PRIOR_SIZE.
+    Dong khong co track duoc coi la mot vat the rieng."""
+    by_cat, tracks = defaultdict(list), defaultdict(set)
+    for i, row in enumerate(rows):
+        cat, w, l, h = row[:4]
         by_cat[cat].append((w, l, h))
+        tracks[cat].add(row[4] if len(row) > 4 else ("#row", i))
     ranges = {}
     for cat, vals in by_cat.items():
-        if len(vals) >= MIN_SAMPLES_FOR_STATS:
+        if len(vals) >= MIN_SAMPLES_FOR_STATS and len(tracks[cat]) >= MIN_TRACKS_FOR_STATS:
             dims = []
             for i in range(3):
                 col = sorted(v[i] for v in vals)
                 lo, hi = percentile(col, PCT_LOW), percentile(col, PCT_HIGH)
                 pad = (hi - lo) * PCT_MARGIN
                 dims.append((max(lo - pad, 0.0), hi + pad))
-            ranges[cat] = (tuple(dims), "data n=%d" % len(vals))
+            ranges[cat] = (tuple(dims), "data n=%d tracks=%d" % (len(vals), len(tracks[cat])))
         elif cat in PRIOR_SIZE:
             ranges[cat] = (PRIOR_SIZE[cat], "prior")
     return ranges
@@ -395,7 +400,8 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     sample_ts = sample_ts or {}
     if ranges is None:
         ranges = build_size_ranges(
-            [(c, a["size"][0], a["size"][1], a["size"][2]) for c, a in zip(cats, anns)])
+            [(c, a["size"][0], a["size"][1], a["size"][2], a.get("instance_token", a["token"]))
+             for c, a in zip(cats, anns)])
     if expect is None:
         expect = build_pts_expect(anns, cats, dist, vis) if dist else {}
 
@@ -494,7 +500,7 @@ def run(root, version, out_path, quiet=False, ctx_out=None, points_root=None, us
 CONFIG_KEYS = [
     "MIN_PTS", "DEFAULT_MIN_PTS", "DIST_EDGES", "MIN_BIN_SAMPLES", "LOW_FRAC",
     "MIN_EXPECTED_MEDIAN", "WELL_VISIBLE",
-    "MIN_SAMPLES_FOR_STATS", "PCT_LOW", "PCT_HIGH", "PCT_MARGIN", "HARD_FACTOR", "PRIOR_SIZE",
+    "MIN_SAMPLES_FOR_STATS", "MIN_TRACKS_FOR_STATS", "PCT_LOW", "PCT_HIGH", "PCT_MARGIN", "HARD_FACTOR", "PRIOR_SIZE",
     "OVERLAP_WARN_IOU", "OVERLAP_ERR_IOU", "OVERLAP_WARN_CONTAIN", "OVERLAP_ERR_CONTAIN",
     "HUMAN_PAIR_WARN_IOU", "ALLOWED_OVERLAP",
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",

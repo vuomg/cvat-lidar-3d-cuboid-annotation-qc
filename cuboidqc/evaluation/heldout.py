@@ -42,7 +42,8 @@ def fold_tables(data, train):
     idx = [i for i, s in enumerate(data.scenes) if s in train]
     anns = [data.anns[i] for i in idx]
     cats = [data.cats[i] for i in idx]
-    ranges = qc.build_size_ranges([(c, a["size"][0], a["size"][1], a["size"][2]) for c, a in zip(cats, anns)])
+    ranges = qc.build_size_ranges([(c, a["size"][0], a["size"][1], a["size"][2], a.get("instance_token", a["token"]))
+                                    for c, a in zip(cats, anns)])
     expect = qc.build_pts_expect(anns, cats, data.dist, data.vis)
     return ranges, expect
 
@@ -133,8 +134,8 @@ def render(res):
     lines = ["# Danh gia held-out (cross-validation theo scene)", "",
              "- %d scene, %d fold; moi box test dung dung mot lan (tong %d box)." % (len(res["scenes"]), res["k"], t["n_test"]),
              "- **trong mau**: profile tinh tu tat ca scene (nhu danh gia truoc day). **held-out**: profile chi tu scene train.",
-             "- Cac class it hon %d mau train dung khoang dinh san (prior) thay vi thong ke, o ca hai che do." %
-             qc.MIN_SAMPLES_FOR_STATS,
+             "- Class co it hon %d box hoac it hon %d vat the (track) khac nhau dung khoang dinh san (prior) thay vi thong ke." %
+             (qc.MIN_SAMPLES_FOR_STATS, qc.MIN_TRACKS_FOR_STATS),
              "- Chi BAD_SIZE va LOW_LIDAR_PTS phu thuoc profile; ba checker con lai khong bi anh huong.", "",
              "## Co tren nhan goc (cang nhieu co hon khi held-out = trong mau da che bot bat thuong)", "",
              "| Checker | trong mau | held-out | chenh |", "|---|---|---|---|"]

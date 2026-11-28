@@ -42,7 +42,8 @@ def build(root, version):
         if canon:
             anns.append(a)
             cats.append(canon)
-    ranges = qc.build_size_ranges([(c, a["size"][0], a["size"][1], a["size"][2]) for c, a in zip(cats, anns)])
+    ranges = qc.build_size_ranges([(c, a["size"][0], a["size"][1], a["size"][2], a.get("instance_token", a["token"]))
+                                    for c, a in zip(cats, anns)])
     expect = qc.build_pts_expect(anns, cats, dist_all, vis)
     medians = fixes.class_medians(anns, cats)
     return {
