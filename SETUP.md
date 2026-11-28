@@ -87,6 +87,15 @@ Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang
 Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Extension không tự sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
 
+### 3.3b Chạy checker trên một job CVAT thật bằng dòng lệnh (chỉ đọc)
+Không cần extension. Đặt đăng nhập **trong terminal của bạn** (không ghi ra file; tool không bao giờ hỏi mật khẩu):
+```powershell
+$env:CVAT_USER = 'ten-dang-nhap'; $env:CVAT_PASS = Read-Host 'CVAT password' -AsSecureString | ForEach-Object { [System.Net.NetworkCredential]::new('', $_).Password }
+python -m cuboidqc.cvat.check_job --list                           # tìm số job
+python -m cuboidqc.cvat.check_job --job 12 --out data\job12.csv      # báo cáo + CSV (mỗi dòng có link nhảy tới frame)
+```
+Chỉ gửi yêu cầu `GET`, không ghi gì vào CVAT. Thêm `--meta <meta.json>` nếu có ego pose để bật kiểm tra hướng ngược.
+
 ### 3.4 Dùng
 Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). Góc dưới trái có nút tròn **QC**.
 - **Chạy QC**: đọc job, nạp point cloud lần đầu (vài giây), hiện danh sách lỗi. Chỉ đọc, không ghi gì.
