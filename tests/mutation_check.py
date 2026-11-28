@@ -67,6 +67,9 @@ MUTATIONS = [
     ("cuboidqc/cvat/runner.py", "if g and src == \"guideline\":", "if False:", "luat: sua guideline.json khong co hieu luc"),
     ("cuboidqc/server/app.py", "            self.ruleset.rebase(pid)", "            pass", "bo luat: doi bo luat khong dat lai mac dinh va chinh sua"),
     ("cuboidqc/server/app.py", "if p.get(\"config\"):", "if False:", "bo luat: doi bo luat khong ap config"),
+    ("cuboidqc/core/qc.py", "check_heading(anns_motion or anns, cats, sample_ts) if motion_valid else []", "check_heading(anns_motion or anns, cats, sample_ts)", "he ego: van bao HEADING_REVERSED khi khong co ego pose"),
+    ("cuboidqc/core/qc.py", "check_speed(motion, cats, sample_ts) if motion_valid else []", "check_speed(motion, cats, sample_ts)", "he ego: van bao IMPLAUSIBLE_MOTION khi khong co ego pose"),
+    ("cuboidqc/cvat/runner.py", "motion_valid=job[\"anns_global\"] is not None", "motion_valid=True", "he ego: runner khong truyen motion_valid"),
 ]
 
 

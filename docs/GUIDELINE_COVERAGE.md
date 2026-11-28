@@ -37,3 +37,18 @@ Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_whee
 - `OUT_OF_SCOPE` cờ 4133 box nuScenes vì nuScenes gán nhãn xa hơn phạm vi guideline; `LONG_OCCLUSION` cờ 7 track trên demo.
 - Vì vậy: `configs/profile.json` và `configs/config.json` (mặc định) là **theo guideline**, dùng cho dữ liệu của nhóm. Demo và đánh giá trên nuScenes dùng
   `configs/profile_nuscenes.json` và `configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box) để tái lập các số đã đo.
+
+## Rà lại với docx (29/11/2026)
+**Đã kiểm bằng script:** 16 dòng bảng 4.3 trong docx, lấy hợp theo class, khớp 100% với `configs/guideline.json` (8/8 class, cả L, W, H).
+
+**Guideline tự mâu thuẫn, cần mentor chốt:**
+- Mục 4.2 (bảng "Kết thúc") ghi che **>= 6 frames** thì kết thúc track, nhưng mục 3.1, 4.2 (đoạn văn) và 7 ghi che **≤ 6 keyframe giữ ID, > 6 thì kết thúc**. Tool theo "> 6" (`MAX_OCCLUDED_FRAMES = 6`). Nếu mentor chọn ">= 6" thì đổi thành 5 trong form luật.
+- Bảng 4.3 ghi là "để tham chiếu khi không biết vẽ kích thước", point cloud và camera là bằng chứng chính, nhưng mục 7 lại bảo reviewer kiểm kích thước "nằm trong bảng". Tool coi bảng là khoảng chấp nhận (cảnh báo khi ngoài, lỗi khi ngoài hơn 1,5 lần).
+
+**Chưa phủ (tool không kiểm):**
+- `occluded` và `outside` không cùng bật (mục 6).
+- Quy tắc 15–20% thể tích cuboid quan sát được thì phải vẽ (mục 3).
+- Label lạ ngoài 8 class (adapter chỉ bỏ qua, không cảnh báo).
+- Đáy box chạm đất, `track_id` không tái sử dụng (đã ghi ở bảng trên).
+
+**Giới hạn khi dùng trên CVAT thật:** job CVAT không có ego pose, nên `HEADING_REVERSED` và `IMPLAUSIBLE_MOTION` **không chạy được** (cần vận tốc theo tọa độ global). Hướng lỗi trước đây: tool vẫn chạy hai checker này trên tọa độ ego, khiến xe đứng yên bị báo "chạy ngược" (job 2876 báo 56 lỗi giả). Đã sửa: không có ego pose thì bỏ qua hai checker này và nói rõ trong cảnh báo. `YAW_JUMP` vẫn chạy (xoay xe thu giữa hai keyframe thường nhỏ hơn ngưỡng 60°).

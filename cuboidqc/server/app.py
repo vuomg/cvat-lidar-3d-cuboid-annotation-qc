@@ -144,14 +144,19 @@ class QcService:
             have = {a["name"] for a in by_name[REQUIRED_LABEL].get("attributes", [])}
             miss = [a for a in SUGGEST_ATTRS if a not in have]
             if miss:
-                problems.append("Label %s thieu attribute: %s" % (REQUIRED_LABEL, ", ".join(miss)))
+                problems.append("Label %s thiếu thuộc tính: %s" % (REQUIRED_LABEL, ", ".join(miss)))
+        groups = {}                                   # gom label cung thieu mot bo thuoc tinh thanh MOT thong bao
         for name, l in by_name.items():
             if name == REQUIRED_LABEL:
                 continue
             have = {a["name"] for a in l.get("attributes", [])}
-            miss = [a for a in LABEL_ATTRS if a not in have]
+            miss = tuple(a for a in LABEL_ATTRS if a not in have)
             if miss:
-                problems.append("Label %s thieu attribute: %s" % (name, ", ".join(miss)))
+                groups.setdefault(miss, []).append(name)
+        for miss, names in groups.items():
+            problems.append("Thiếu thuộc tính %s ở %d label: %s" % (", ".join(miss), len(names), ", ".join(names)))
+        if problems:
+            problems.append("Chưa ghi cờ vào job được (nút Ghi bị khóa) cho đến khi bổ sung label/thuộc tính trên; xem kết quả trong panel vẫn dùng được.")
         return problems
 
     # ---- chay QC
@@ -208,7 +213,7 @@ class QcService:
 
         warnings = []
         if result["job"]["anns_global"] is None:
-            warnings.append("Không có ego pose cho các frame (--meta / --coords global): bỏ qua kiểm tra HEADING_REVERSED")
+            warnings.append("Không có ego pose cho các frame (--meta / --coords global): bỏ qua HEADING_REVERSED và IMPLAUSIBLE_MOTION")
         no_pts = [i for i in needed if self.cache.get(job, i) is None]
         if no_pts:
             warnings.append("Thiếu point cloud của %d frame: bỏ qua BOX_OFFSET / LOW_LIDAR_PTS ở đó" % len(no_pts))

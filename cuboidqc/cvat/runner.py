@@ -66,7 +66,8 @@ def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile):
         if P is not None:
             a["num_lidar_pts"] = boxfit.count_in_box(P, a)
     rows, ctx = qc.analyze(job["anns"], job["cats"], job["vis"], dist=job["dist"], sample_ts=job["sample_ts"],
-                           ranges=ranges, expect=expect, anns_motion=job["anns_global"], points_fn=points_fn)
+                           ranges=ranges, expect=expect, anns_motion=job["anns_global"], points_fn=points_fn,
+                           motion_valid=job["anns_global"] is not None)
     sugg = fixes.build_suggestions(ctx, medians=medians)
     by_tok = {a["token"]: a for a in job["anns"]}
     # HEADING: ctx['headings'] tinh tren he global -> sinh lai goi y tren he ego (CVAT dung he ego)

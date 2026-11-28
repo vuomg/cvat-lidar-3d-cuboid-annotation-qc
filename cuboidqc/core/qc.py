@@ -568,7 +568,7 @@ def check_heading(anns, cats, sample_ts):
 
 
 def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None,
-            anns_motion=None, points_fn=None):
+            anns_motion=None, points_fn=None, motion_valid=True):
     """Loi QC chay tren du lieu trong bo nho (dung chung cho nuScenes va CVAT).
 
     anns/cats      : annotation dang nuScenes (token, sample_token, translation, size=(w,l,h), rotation, ...)
@@ -579,6 +579,8 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     ranges/expect  : bang tham chieu kich thuoc / so diem; None -> tinh tu chinh du lieu
     anns_motion    : cung danh sach annotation (cung thu tu, cung token) nhung o toa do GLOBAL, dung de tinh
                      van toc; None -> dung anns
+    motion_valid   : False khi chi co toa do EGO (khong co ego pose): van toc suy ra gom ca chuyen dong cua xe thu nen
+                     bo HEADING_REVERSED va IMPLAUSIBLE_MOTION (YAW_JUMP, doi kich thuoc... khong phu thuoc he toa do)
     points_fn      : f(sample_token) -> mang Nx3 numpy cung he toa do voi anns, hoac None; None -> bo BOX_OFFSET
     Tra (rows, ctx).
     """
@@ -610,7 +612,7 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
                                                                     cb if x is a else ca, note)))
 
     # --- Huong nguoc chieu di chuyen ---
-    headings = check_heading(anns_motion or anns, cats, sample_ts)
+    headings = check_heading(anns_motion or anns, cats, sample_ts) if motion_valid else []
     for a, cat, sev, diff, speed, _vel_yaw in headings:
         rows.append((a["sample_token"], a["token"], cat, "HEADING_REVERSED", sev,
                      "yaw lệch %.0f° so với vận tốc, tốc độ %.1f m/s" % (diff, speed)))
@@ -624,7 +626,7 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     for a, cat, sev, jump in yaw_jumps:
         rows.append((a["sample_token"], a["token"], cat, "YAW_JUMP", sev,
                      "yaw nhảy %.0f° so với keyframe trước (guideline: yaw đổi mượt)" % jump))
-    speed_jumps = check_speed(motion, cats, sample_ts)
+    speed_jumps = check_speed(motion, cats, sample_ts) if motion_valid else []
     for a, cat, sev, v, limit in speed_jumps:
         rows.append((a["sample_token"], a["token"], cat, "IMPLAUSIBLE_MOTION", sev,
                      "vị trí nhảy so với keyframe trước: %.1f m/s (> %.1f m/s hợp lý cho class này)" % (v, limit)))

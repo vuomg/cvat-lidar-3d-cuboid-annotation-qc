@@ -205,6 +205,22 @@ class TestServiceRun(Restore):
         self.assertEqual(res["stats"]["suggestions"], 0)                    # goi y cua checker da tat cung mat
         self.assertNotIn("QC_SUGGESTION", json.dumps(res["plan"]["create"]))
 
+    def test_job_without_ego_pose_never_flags_heading_or_motion(self):
+        """Loi that tren job CVAT khong co ego pose: toa do ego khien moi xe 'chay nguoc' (56 co HEADING_REVERSED gia)."""
+        svc = self.make()
+        assert not svc.meta                                                  # khong co --meta => khong co ego pose
+        ann = {"shapes": [], "tracks": [{"id": 4, "label_id": 1, "shapes": [
+            dict(cuboid(0, 10.0), points=[10.0, 5.0, 0.8, 0, 0, 3.14159, 4.5, 1.9, 1.6] + [0] * 7),
+            dict(cuboid(1, 35.0), points=[35.0, 5.0, 0.8, 0, 0, 3.14159, 4.5, 1.9, 1.6] + [0] * 7),
+            dict(cuboid(2, 60.0), points=[60.0, 5.0, 0.8, 0, 0, 3.14159, 4.5, 1.9, 1.6] + [0] * 7)]}]}
+        for n in range(3):
+            svc.cache.put("j2", n, 10, pts(n))
+        res = svc.run({"job": "j2", "annotations": ann, "labels": LABELS, "frame_names": ["a", "b", "c"]})
+        found = {i for it in res["items"] for i in it["issues"]}
+        self.assertNotIn("HEADING_REVERSED", found)
+        self.assertNotIn("IMPLAUSIBLE_MOTION", found)
+        self.assertTrue(any("ego pose" in w for w in res["warnings"]))        # va van noi ro la da bo qua
+
     def test_loosened_threshold_removes_flag(self):
         svc = self.make()
         svc.ruleset.set({"TRACK_SIZE_TOL": 0.5, "TRACK_SIZE_ERR": 0.9}, [], save=False)      # 44% < 50%
@@ -397,3 +413,37 @@ class TestGuidelineFile(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSchemaProblems(unittest.TestCase):
+    """Thieu label / thuoc tinh de ghi co: gom thanh it thong bao, co dau, khong lap lai moi label."""
+
+    def lab(self, name, attrs=()):
+        return {"id": 1, "name": name, "attributes": [{"id": 1, "name": a} for a in attrs]}
+
+    def test_complete_schema_has_no_problems(self):
+        labels = [self.lab("Car", ("qc_issue", "qc_note")), self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
+        self.assertEqual(qs.QcService.schema_problems(labels), [])
+
+    def test_labels_missing_the_same_attributes_share_one_message(self):
+        labels = [self.lab(n) for n in ("Car", "Truck", "Bus")] + [self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
+        probs = qs.QcService.schema_problems(labels)
+        grouped = [p for p in probs if "qc_issue" in p]
+        self.assertEqual(len(grouped), 1)
+        self.assertIn("3 label", grouped[0])
+        for n in ("Car", "Truck", "Bus"):
+            self.assertIn(n, grouped[0])
+        self.assertTrue(any("khóa" in p for p in probs))                      # noi ro vi sao nut Ghi bi khoa
+
+    def test_different_gaps_are_reported_separately_and_complete_label_is_not(self):
+        labels = [self.lab("Car", ("qc_issue",)), self.lab("Truck"), self.lab("Bus", ("qc_issue", "qc_note")),
+                  self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
+        text = " ".join(qs.QcService.schema_problems(labels))
+        self.assertIn("qc_note ở 1 label: Car", text)
+        self.assertIn("qc_issue, qc_note ở 1 label: Truck", text)
+        self.assertNotIn("Bus", text)
+
+    def test_missing_suggestion_label_and_diacritics(self):
+        probs = qs.QcService.schema_problems([self.lab("Car", ("qc_issue", "qc_note"))])
+        self.assertEqual(probs[0], "Thiếu label QC_SUGGESTION (cần cho cuboid gợi ý)")
+        self.assertFalse(any("thieu" in p or "Thieu" in p for p in probs))
