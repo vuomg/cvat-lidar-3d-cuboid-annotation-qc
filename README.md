@@ -110,7 +110,7 @@ cvat-lidar-3d-cuboid-annotation-qc/
 ├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, run_server.py, make_synthetic.py
 ├── configs/                   # profile.json (thống kê tham chiếu), config.json (ngưỡng)
 ├── docs/                      # PILOT, CVAT_CALIBRATION, REFERENCES, reports/
-├── tests/                     # 224 test Python + kiểm tra đột biến
+├── tests/                     # 239 test Python + kiểm tra đột biến
 └── data/                      # sinh ra khi chạy (demo, log, báo cáo); không đưa vào git
 ```
 
@@ -154,8 +154,12 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 
 ## Giới hạn quan trọng
 - **Chưa có người thật dùng**: không biết cờ nào là lỗi thật của nhãn; chưa có pilot với annotator và reviewer.
-- **Lỗi tự chèn dễ hơn lỗi thật**; `profile.json` tính từ toàn bộ 10 scene Mini (gồm cả scene dùng để đánh giá) nên `BAD_SIZE` và
-  `LOW_LIDAR_PTS` hơi lạc quan. Với dữ liệu của nhóm nên **tính lại profile** từ nhãn đã duyệt.
+- **Lỗi tự chèn dễ hơn lỗi thật**; `profile.json` tính từ toàn bộ 10 scene Mini (gồm cả scene dùng để đánh giá), nên số liệu
+  `BAD_SIZE` và `LOW_LIDAR_PTS` ở trên là **trong mẫu và lạc quan**. Đo held-out (5 fold, mỗi lần 2 scene test, profile chỉ từ 8 scene
+  còn lại; [`docs/reports/heldout_report.md`](docs/reports/heldout_report.md)): cờ `BAD_SIZE` trên nhãn gốc tăng **1% → 10%**
+  (`LOW_LIDAR_PTS` 1% → 3%), recall trên lỗi chèn gần như không đổi. Phần tăng tập trung ở class ít vật thể (`construction`,
+  `bicycle_rack` 100%, `barrier` 30%); `car` và `pedestrian` chỉ 1–2%. Chưa kết luận được bao nhiêu cờ này là báo nhầm thật.
+  Với dữ liệu của nhóm nên **tính lại profile** từ nhãn đã duyệt.
 - Lỗi lệch vị trí và ít điểm LiDAR có precision thấp (27–31%): nhiều cờ là nhiễu.
 - Kiểm tra hướng ngược cần **ego pose** (không có trong CVAT thô); hướng "phía trước" giả định là +x.
 - Chỉ thử trên nuScenes Mini, CVAT 2.81.1; **ghi cờ vào job bằng extension thật** chưa được kiểm chứng.
@@ -174,7 +178,7 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 224 test (hình học, checker, gợi ý sửa, CVAT, server)
+python -W error::ResourceWarning -m unittest discover -s tests   # 239 test (hình học, checker, gợi ý sửa, CVAT, server)
 node --test extension/test/lib.test.js                           # 26 test JS (logic extension)
 python tests/mutation_check.py                                   # phá code có chủ đích: 33 đột biến, test phải bắt hết
 ```
