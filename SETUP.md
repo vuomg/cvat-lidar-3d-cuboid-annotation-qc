@@ -41,7 +41,7 @@ rồi mở `data\viewer.html` bằng trình duyệt.
 **Cách chính: Docker** (cần Docker Desktop; không phải cài Python hay numpy trên máy):
 ```powershell
 docker compose up -d --build
-docker compose logs qc-server        # in token; token được giữ trong volume nên các lần sau không đổi
+powershell -File scripts/copy_token.ps1      # chép token vào clipboard (không in ra); dán vào Tùy chọn extension một lần, token giữ nguyên ở các lần sau
 ```
 Cổng chỉ được publish ra `127.0.0.1:8766` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
 **đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**. Có ego pose của demo (kiểm tra hướng ngược):

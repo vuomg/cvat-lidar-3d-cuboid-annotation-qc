@@ -1,4 +1,4 @@
-# Server QC cho extension. Chay: docker compose up -d --build ; xem token: docker compose logs qc-server
+# Server QC cho extension. Chay: docker compose up -d --build ; chep token: scripts/copy_token.ps1
 services:
   qc-server:
     build: .
