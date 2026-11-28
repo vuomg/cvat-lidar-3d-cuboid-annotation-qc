@@ -146,12 +146,41 @@ class TestTrackSizeLock(unittest.TestCase):
         anns = [box("A", 0, pts=90), box("A", 1, size=(1.9, 4.5, 1.9), pts=10)]                       # chi cao doi +18%
         self.assertEqual(list(self._flags(anns)), ["A_1"])
 
-    def test_odd_reference_is_flagged_not_the_majority(self):
-        # keyframe day diem nhat lai lech so voi 5 keyframe con lai -> nghi chinh no sai
+    def test_reference_keyframe_is_the_anchor_even_when_the_majority_differs(self):
+        # guideline: kich thuoc khoa theo keyframe ro nhat. Keyframe chuan (200 diem) khac 5 keyframe con lai:
+        # KHONG bao chinh no sai; cac frame con lai phai khop no (WARNING + nhac kiem lai moc, khong khang dinh ERROR)
         anns = [box("A", 0, size=(1.9, 5.4, 1.6), pts=200)] + [box("A", k, pts=20) for k in range(1, 6)]
         f = self._flags(anns)
-        self.assertEqual(list(f), ["A_0"])
-        self.assertIn("đa số", f["A_0"][3])
+        self.assertEqual(sorted(f), ["A_1", "A_2", "A_3", "A_4", "A_5"])
+        self.assertNotIn("A_0", f)
+        for r in f.values():
+            self.assertEqual(r[2], "WARNING")
+            self.assertIn("ĐA SỐ", r[3])
+            self.assertIn("keyframe chuẩn", r[3])
+
+    def test_minority_deviants_can_be_errors_and_name_the_reference(self):
+        anns = [box("A", k, pts=40) for k in range(5)] + [box("A", 5, size=(1.9, 5.3, 1.6), pts=3)]
+        r = self._flags(anns)["A_5"]
+        self.assertEqual(r[2], "ERROR")
+        self.assertNotIn("ĐA SỐ", r[3])
+        self.assertIn("40 điểm", r[3])
+
+    def test_reference_prefers_unoccluded_over_denser(self):
+        # box bi che co nhieu diem hon nhung kich thuoc la suy luan: khong lam moc
+        anns = [box("A", 0, size=(1.9, 5.4, 1.6), pts=90, occluded=True), box("A", 1, pts=50), box("A", 2, pts=40)]
+        f = self._flags(anns)
+        self.assertEqual(list(f), ["A_0"])                                    # moc la A_1 (khong che), A_0 lech +20%
+
+    def test_reference_tie_prefers_nearest(self):
+        a, b = box("A", 0, size=(1.9, 4.5, 1.6), pts=50), box("A", 1, size=(1.9, 5.4, 1.6), pts=50)
+        dist = {a["token"]: 30.0, b["token"]: 8.0}
+        f = {r[0]["token"]: r for r in qc.check_track_size([a, b], ["vehicle.car"] * 2, dist)}
+        self.assertEqual(list(f), ["A_0"])                                    # A_1 gan hon nen la moc
+
+    def test_non_reference_tokens(self):
+        anns = [box("A", 0, pts=90), box("A", 1, pts=10), box("A", 2, pts=10), box("B", 0, pts=5)]
+        self.assertEqual(qc.non_reference_tokens(anns, ["vehicle.car"] * 4), {"A_1", "A_2"})
+        self.assertEqual(qc.non_reference_tokens([box("A", 0), box("A", 1)], ["vehicle.car"] * 2), set())   # khong co diem
 
     def test_without_points_uses_track_median(self):
         anns = [box("A", k) for k in range(5)] + [box("A", 5, size=(1.9, 5.4, 1.6))]
@@ -353,3 +382,40 @@ class TestSuggestionsAndAdapter(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBadSizeOnlyOnReferenceKeyframe(unittest.TestCase):
+    """Guideline 4.1/7: kich thuoc lay tu keyframe chuan roi khoa; chi keyframe chuan phai nam trong bang 4.3."""
+
+    def setUp(self):
+        self._old = qc.BAD_SIZE_REFERENCE_ONLY
+
+    def tearDown(self):
+        qc.BAD_SIZE_REFERENCE_ONLY = self._old
+
+    def _bad(self, flag):
+        qc.BAD_SIZE_REFERENCE_ONLY = flag
+        big = (1.9, 6.5, 1.6)                                    # Car dai 6.5 m: ngoai bang (<= 5.3 +5%)
+        anns = [box("A", 0, size=big, pts=90), box("A", 1, size=big, pts=20), box("A", 2, size=big, pts=10)]
+        rows, _ = qc.analyze(anns, ["vehicle.car"] * 3, {"v4": "4"})
+        return sorted(r[1] for r in rows if r[3] == "BAD_SIZE")
+
+    def test_only_reference_is_reported(self):
+        self.assertEqual(self._bad(True), ["A_0"])               # A_1, A_2 bang keyframe chuan nen khong bao rieng
+
+    def test_flag_off_reports_every_keyframe(self):
+        self.assertEqual(self._bad(False), ["A_0", "A_1", "A_2"])
+
+    def test_untracked_or_single_keyframe_still_checked(self):
+        qc.BAD_SIZE_REFERENCE_ONLY = True
+        a = box("A", 0, size=(1.9, 6.5, 1.6), pts=50)
+        rows, _ = qc.analyze([a], ["vehicle.car"], {"v4": "4"})
+        self.assertIn("BAD_SIZE", {r[3] for r in rows})
+
+    def test_deviating_non_reference_is_still_caught_by_drift(self):
+        qc.BAD_SIZE_REFERENCE_ONLY = True
+        anns = [box("A", 0, pts=90), box("A", 1, size=(1.9, 7.0, 1.6), pts=10)]
+        rows, _ = qc.analyze(anns, ["vehicle.car"] * 2, {"v4": "4"})
+        issues = {(r[1], r[3]) for r in rows}
+        self.assertIn(("A_1", "TRACK_SIZE_DRIFT"), issues)
+        self.assertNotIn(("A_1", "BAD_SIZE"), issues)

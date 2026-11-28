@@ -21,8 +21,8 @@ Lấy token bằng <code>powershell -File scripts/copy_token.ps1</code> (chép v
 <label for="serverUrl">Địa chỉ server QC</label>
 <input id="serverUrl" placeholder="http://127.0.0.1:1836">
 
-<label for="token">Token</label>
-<input id="token" type="password" autocomplete="off" placeholder="dán token do server in ra">
+<label for="token">Token (để trống nếu server chạy <code>--no-auth</code>, mặc định của Docker)</label>
+<input id="token" type="password" autocomplete="off" placeholder="chỉ cần khi server yêu cầu token">
 
 <label for="policy">Chính sách khi bấm "Tự sửa"</label>
 <select id="policy">

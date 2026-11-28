@@ -10,7 +10,8 @@ async function callServer(msg) {
   if (!ALLOWED_PATH.test(msg.path || '')) return { networkError: 'Đường dẫn không hợp lệ: ' + msg.path };
   const cfg = await chrome.storage.local.get(DEFAULTS);
   const url = cfg.serverUrl.replace(/\/+$/, '') + msg.path;
-  const headers = { 'X-QC-Token': cfg.token || '' };
+  const headers = { 'X-QC-Client': 'cuboid-qc-extension' };       // server che do --no-auth chi nhan header nay
+  if (cfg.token) headers['X-QC-Token'] = cfg.token;
   let body;
   if (msg.bytesB64 != null) {
     body = self.QcLib.base64ToBytes(msg.bytesB64);

@@ -13,8 +13,8 @@ của nhóm**, nên đây là độ phủ luật chứ không phải độ chín
 | | Khớp Top / Side / Front, sai số ±5% (Vehicle), ±10% (Pedestrian, Two_wheels, Barrier) | Sai số này chỉ dùng làm biên của `BAD_SIZE`; không đo được lệch so với box "đúng" khi không có GT | Một phần |
 | Heading & Yaw | Mũi tên đỏ chỉ đầu xe / hướng chuyển động; không ngược 180° | `HEADING_REVERSED` (cần ego pose, xe chạy ≥1,5 m/s) | Có |
 | | Yaw đổi mượt, không nhảy giữa các keyframe | `YAW_JUMP` (≥60° cảnh báo, ≥150° lỗi; kiểm được cả xe đứng yên) | Mới, ngưỡng 60°/150° là của tool |
-| Size Consistency | L, W, H giữ nguyên trong track, ±5% mỗi chiều, so với keyframe dày điểm nhất | `TRACK_SIZE_DRIFT` (lệch >10% là ERROR); nếu keyframe dày điểm lệch so với đa số thì báo chính nó | Mới. Ngoại lệ (mở cửa, bốc dỡ hàng...) tool không nhận ra, người quyết |
-| | Kích thước nằm trong bảng tham chiếu 4.3 | `BAD_SIZE` dùng bảng này (hợp các dòng cùng class, cộng sai số) | Mới |
+| Size Consistency | L, W, H giữ nguyên trong track, ±5% mỗi chiều, lấy từ keyframe chuẩn (ít bị che, dày điểm, gần LiDAR nhất) | `TRACK_SIZE_DRIFT`: **keyframe chuẩn là mốc**, các frame còn lại phải khớp nó (lệch >10% là ERROR). Nếu đa số frame lệch thì chỉ cảnh báo WARNING kèm nhắc kiểm lại mốc, không báo chính mốc là sai | Mới. Ngoại lệ (mở cửa, bốc dỡ hàng...) tool không nhận ra, người quyết |
+| | Kích thước nằm trong bảng tham chiếu 4.3 | `BAD_SIZE` chỉ xét **keyframe chuẩn** của track (cấu hình `BAD_SIZE_REFERENCE_ONLY`); frame khác lệch thì đã có `TRACK_SIZE_DRIFT`. Track chỉ có 1 keyframe hoặc không có số điểm vẫn xét từng box | Mới |
 | Track ID & Nội suy | Che ≤6 keyframe giữ ID; >6 thì kết thúc track, tạo track mới | `LONG_OCCLUSION` (chỉ chạy khi có thuộc tính `occluded`) | Mới |
 | | Nội suy không lệch khỏi điểm; quỹ đạo hợp lý theo vận tốc 0,5 s | `IMPLAUSIBLE_MOTION` (ngưỡng vận tốc theo class, của tool); `BOX_OFFSET` cho phần lệch điểm | Mới / có |
 | | Không tái sử dụng track_id | — | **Chưa làm** |
@@ -52,3 +52,10 @@ Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_whee
 - Đáy box chạm đất, `track_id` không tái sử dụng (đã ghi ở bảng trên).
 
 **Giới hạn khi dùng trên CVAT thật:** job CVAT không có ego pose, nên `HEADING_REVERSED` và `IMPLAUSIBLE_MOTION` **không chạy được** (cần vận tốc theo tọa độ global). Hướng lỗi trước đây: tool vẫn chạy hai checker này trên tọa độ ego, khiến xe đứng yên bị báo "chạy ngược" (job 2876 báo 56 lỗi giả). Đã sửa: không có ego pose thì bỏ qua hai checker này và nói rõ trong cảnh báo. `YAW_JUMP` vẫn chạy (xoay xe thu giữa hai keyframe thường nhỏ hơn ngưỡng 60°).
+
+## Đã xác minh từ ảnh trong docx (29/11/2026)
+- **Ảnh "Kích thước khóa theo track":** frame thưa điểm lấy kích thước từ frame dày điểm (trước/sau). Vì vậy tool coi keyframe chuẩn là mốc.
+- **Ảnh "Heading đúng/ngược 180°":** mũi tên đỏ nằm dọc cạnh dài (Length) và chỉ theo hướng xe chạy. Khớp giả định cạnh `sx` (Length) dọc theo +x của cuboid CVAT.
+- **Ảnh Barrier trên CVAT:** mũi tên đỏ vuông góc với cạnh dài của rào, nên cạnh dài nằm ngang hướng. Khớp quy ước đã suy ra (hoán đổi w/l cho Barrier). Đã khớp ảnh, nhưng vẫn nên để mentor xác nhận.
+- **Sơ đồ trục cảm biến (ảnh 1):** là sơ đồ kiểu nuScenes (LiDAR: x sang phải xe, y về phía trước). Dữ liệu VinFast của nhóm có thể quy ước trục khác. Tool chỉ dùng tâm/kích thước/yaw của cuboid CVAT và khoảng cách đến xe, **không** dựa vào trục LiDAR, nên không bị ảnh hưởng, **trừ khi** nạp ego pose (`--meta`): khi đó cần khai báo đúng quy ước trục (`yaw_offset`, `yaw_sign` trong `CVAT_CALIBRATION.md`). Chưa có ego pose VinFast để kiểm.
+- Dữ liệu và số đo nuScenes (bộ luật `nuscenes`) chỉ để tái lập kết quả đã công bố và để thử tool, **không** dùng để suy ra chất lượng của dữ liệu VinFast.

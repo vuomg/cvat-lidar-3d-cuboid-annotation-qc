@@ -197,7 +197,9 @@ class TestServiceRun(Restore):
         svc.ruleset.set({}, ["TRACK_SIZE_DRIFT"], save=False)
         res = self.qc_run(svc)
         self.assertNotIn("TRACK_SIZE_DRIFT", self.issues(res))
-        self.assertIn("BAD_SIZE", self.issues(res))                         # checker khac khong bi anh huong
+        self.assertEqual(self.issues(res), set())                           # frame 2 chi la box lech: BAD_SIZE chi xet keyframe chuan
+        svc.ruleset.set({"BAD_SIZE_REFERENCE_ONLY": False}, ["TRACK_SIZE_DRIFT"], save=False)
+        self.assertIn("BAD_SIZE", self.issues(self.qc_run(svc)))            # bo gioi han: checker khac khong bi anh huong
         self.assertTrue(res["rules_modified"])
         svc.ruleset.set({}, ["TRACK_SIZE_DRIFT", "BAD_SIZE"], save=False)
         res = self.qc_run(svc)

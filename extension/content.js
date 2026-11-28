@@ -75,7 +75,7 @@
       }
       const dev = window.__QC_DEV;
       if (!dev) throw new Error('Không có chrome.runtime và không có window.__QC_DEV');
-      const headers = { 'X-QC-Token': dev.token };
+      const headers = { 'X-QC-Token': dev.token, 'X-QC-Client': 'cuboid-qc-extension' };
       let body;
       if (opts.bytes) body = opts.bytes;
       else if (opts.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.json); }

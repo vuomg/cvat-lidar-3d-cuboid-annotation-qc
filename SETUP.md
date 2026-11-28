@@ -41,8 +41,11 @@ rồi mở `data\viewer.html` bằng trình duyệt.
 **Cách chính: Docker** (cần Docker Desktop; không phải cài Python hay numpy trên máy):
 ```powershell
 docker compose up -d --build
-powershell -File scripts/copy_token.ps1      # chép token vào clipboard (không in ra); dán vào Tùy chọn extension một lần, token giữ nguyên ở các lần sau
 ```
+**Chế độ máy cá nhân (mặc định, không cần token):** server chạy với `--no-auth`, chỉ nhận yêu cầu từ extension gửi tới `127.0.0.1`/`localhost`
+(header riêng của extension, kiểm `Host`, từ chối `Origin` của trang web). Cách này chặn được trang web lạ và DNS rebinding, nhưng **không chặn
+được chương trình khác chạy trên cùng máy**, nên chỉ dùng trên máy bạn dùng một mình. Máy dùng chung: bỏ dòng `command: ["--no-auth"]` trong
+`docker-compose.yml`, chạy `powershell -File scripts/copy_token.ps1` (chép token vào clipboard) rồi dán vào Tùy chọn extension.
 Cổng chỉ được publish ra `127.0.0.1:1836` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
 **đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**. Có ego pose của demo (kiểm tra hướng ngược):
 `docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`. Dừng: `docker compose down`
@@ -56,8 +59,8 @@ mới dùng bake), build trực tiếp: `docker build -t cuboid-qc-qc-server .` 
 ```powershell
 python scripts\run_server.py
 ```
-Server lắng nghe `127.0.0.1:1836` và in **token**. Token được lưu trong `.qc_token` (cùng thư mục repo) nên các lần chạy sau
-**giữ nguyên**, bạn chỉ phải dán một lần. Giữ cửa sổ này mở khi dùng extension.
+Server lắng nghe `127.0.0.1:1836` và in **token** (thêm `--no-auth` để chạy không token như bản Docker). Token được lưu trong `.qc_token`
+(cùng thư mục repo) nên các lần chạy sau **giữ nguyên**, bạn chỉ phải dán một lần. Giữ cửa sổ này mở khi dùng extension.
 
 Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help`):
 
@@ -74,8 +77,8 @@ Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help
 3. Bấm **Load unpacked** và chọn thư mục **`extension`** của repo (thư mục chứa `manifest.json`, không phải thư mục gốc repo).
 4. Ở thẻ extension chọn **Details → Extension options**, điền:
    - **Địa chỉ server:** `http://127.0.0.1:1836`
-   - **Token:** nội dung file `.qc_token` (hoặc token server đã in)
-5. Bấm **Kiểm tra kết nối**: phải thấy "Kết nối tốt". "TOKEN SAI" nghĩa là token chưa khớp.
+   - **Token:** để trống khi server chạy `--no-auth` (mặc định của Docker). Nếu server yêu cầu token: dán nội dung `.qc_token`
+5. Bấm **Kiểm tra kết nối**: phải thấy "Kết nối tốt". "TOKEN SAI" nghĩa là server đang yêu cầu token mà token chưa khớp.
 
 Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang CVAT.
 

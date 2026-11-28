@@ -21,8 +21,7 @@ async function load() {
   $('token').value = cfg.token;
   $('policy').value = cfg.policy;
   if (migrated) show('Đã tự đổi địa chỉ cũ (cổng 8766) sang ' + cfg.serverUrl + '.', 'ok');
-  if (cfg.token) await check(migrated);                  // tu kiem khi mo trang: dia chi / token con dung khong
-  else show('Chưa có token. Chạy scripts/copy_token.ps1 rồi bấm "Dán token từ clipboard".', 'bad');
+  await check(migrated);                                 // tu kiem khi mo trang: dia chi / token con dung khong
 }
 
 /** Dan token tu clipboard (nut bam), luu va kiem tra luon. Neu trinh duyet chan thi dan bang Ctrl+V. */
@@ -64,10 +63,14 @@ async function check(keepMsg) {
   const h = await chrome.runtime.sendMessage({ type: 'qc-call', method: 'GET', path: '/health' });
   if (h.networkError) return show(h.networkError, 'bad');
   if (h.status !== 200) return show('Server trả về HTTP ' + h.status, 'bad');
+  const noAuth = h.json.auth === false;                  // server chay --no-auth: khong can token
+  if (!noAuth && !$('token').value.trim()) {
+    return show('Server yêu cầu token. Chạy scripts/copy_token.ps1 rồi bấm "Dán token từ clipboard" (hoặc chạy server với --no-auth).', 'bad');
+  }
   const f = await chrome.runtime.sendMessage({ type: 'qc-call', method: 'GET', path: '/frames?job=ping' });
   if (f.status === 401) return show('Server chạy (phiên bản ' + h.json.version + ') nhưng TOKEN SAI hoặc đã cũ (server được tạo lại). Chạy scripts/copy_token.ps1, bấm "Dán token từ clipboard".', 'bad');
   if (f.status !== 200) return show('Server trả về HTTP ' + f.status + ' khi kiểm tra token.', 'bad');
-  show('Kết nối tốt. Server QC phiên bản ' + h.json.version + ', ' + h.json.classes.length + ' class tham chiếu.' +
+  show('Kết nối tốt' + (noAuth ? ' (server không yêu cầu token)' : '') + '. Server QC phiên bản ' + h.json.version + ', ' + h.json.classes.length + ' class tham chiếu.' +
        (h.json.meta_frames ? '\nCó ego pose cho ' + h.json.meta_frames + ' frame.' : '\nKhông có ego pose: bỏ qua kiểm tra hướng ngược.'), 'ok');
   showRules();
 }

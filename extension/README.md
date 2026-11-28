@@ -18,9 +18,9 @@ Trang CVAT (extension)  ──nhãn + point cloud──►  server QC (máy bạ
    python scripts
 un_server.py --meta data\demo_data\meta.json
    ```
-   Server in ra **token**. `--meta` là tùy chọn (ego pose để kiểm tra hướng ngược; xem "Giới hạn").
+   Bản Docker mặc định chạy **không token** (`--no-auth`); chạy `scripts/run_server.py` không kèm `--no-auth` thì server in ra **token**. `--meta` là tùy chọn (ego pose để kiểm tra hướng ngược; xem "Giới hạn").
 2. Mở `chrome://extensions` (hoặc `edge://extensions`), bật **Developer mode**, bấm **Load unpacked**, chọn thư mục `extension`.
-3. Mở **Tùy chọn** của extension, dán token, bấm **Kiểm tra kết nối**.
+3. Mở **Tùy chọn** của extension, (chỉ khi server yêu cầu token thì dán token), bấm **Kiểm tra kết nối**.
 4. Mở một job CVAT 3D: góc dưới trái có nút tròn **QC**.
 
 Extension chạy trên `http://localhost/*`, `http://127.0.0.1/*`, `https://cvat.edufun.ai/*`, `https://app.cvat.ai/*`
@@ -46,7 +46,7 @@ Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ
 Extension **không** tự sửa cấu hình label của project.
 
 ## Bảo mật
-- Server chỉ lắng nghe `127.0.0.1` và **yêu cầu token** (`X-QC-Token`). Không bật CORS nên trang web khác không đọc được phản hồi.
+- Server chỉ lắng nghe `127.0.0.1`. Có token (`X-QC-Token`) hoặc chế độ máy cá nhân `--no-auth` (header riêng của extension + kiểm `Host` + từ chối `Origin` của trang web; không chặn được chương trình khác trên cùng máy). Không bật CORS nên trang web khác không đọc được phản hồi.
 - Service worker chỉ cho phép gọi `/health`, `/frames`, `/qc` của server QC; content script không gọi được URL tùy ý.
 - Extension không lưu hay gửi mật khẩu/token CVAT. Token của server QC lưu trong `chrome.storage.local`.
 - `--allow-origin` của server chỉ dành cho thử nghiệm; extension không cần.

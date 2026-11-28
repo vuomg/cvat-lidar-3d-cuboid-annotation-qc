@@ -97,6 +97,7 @@ PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
 # --- Theo 3D Cuboid Annotation Guideline V1 (xem core/guideline.py) ---
+BAD_SIZE_REFERENCE_ONLY = True  # guideline: chi keyframe chuan cua track phai nam trong bang kich thuoc; cac frame con lai chi can khop no
 SIZE_SOURCE = "guideline"      # "guideline": khoang kich thuoc lay tu bang guideline 4.3 (+ sai so); "data": thong ke nuScenes
 TRACK_SIZE_TOL = 0.05          # khoa kich thuoc trong track: lech toi da +-5% moi chieu (guideline 4.1)
 TRACK_SIZE_ERR = 0.10          # lech > 10% => ERROR (heuristic cua tool, guideline khong neu)
@@ -407,46 +408,72 @@ def _break_indices(n, bad, bad2):
     return [i for i in range(1, n) if bad(i) and not (i >= 2 and spike(i - 1))]
 
 
-def check_track_size(anns, cats):
-    """Khoa kich thuoc theo track (guideline 4.1): moi chieu lech toi da +-5% so voi keyframe day diem nhat.
-    Tra list (ann, cat, severity, detail, kich_thuoc_tham_chieu). Annotation khong co instance thi bo qua."""
+def _reference_index(items, dist):
+    """Keyframe chuan kich thuoc cua track (guideline 4.1 buoc 2): it bi che nhat, day diem nhat, gan LiDAR nhat.
+    items: [(ann, cat)]. Tra chi so, hoac None khi khong co thong tin diem (khi do dung trung vi)."""
+    pts = [(a.get("num_lidar_pts") or 0) for a, _ in items]
+    if max(pts) <= 0:
+        return None
+    d = lambda a: (dist or {}).get(a["token"], 0.0)          # noqa: E731
+    return max(range(len(items)), key=lambda i: (not items[i][0].get("occluded", False), pts[i], -d(items[i][0]), -i))
+
+
+def _track_groups(anns, cats):
     groups = defaultdict(list)
     for a, c in zip(anns, cats):
         if a.get("instance_token") is not None and "size" in a:
             groups[a["instance_token"]].append((a, c))
-    res = []
-    for items in groups.values():
+    return groups
+
+
+def non_reference_tokens(anns, cats, dist=None):
+    """Token cua cac box KHONG phai keyframe chuan trong track co >= 2 keyframe va co thong tin diem.
+    Guideline: kich thuoc lay tu keyframe chuan roi khoa; cac keyframe con lai chi can khop no (TRACK_SIZE_DRIFT)."""
+    out = set()
+    for items in _track_groups(anns, cats).values():
         if len(items) < 2:
             continue
-        pts = [(a.get("num_lidar_pts") or 0) for a, _ in items]
-        by_points = max(pts) > 0
-        if by_points:
-            ref_i = max(range(len(items)), key=lambda i: (pts[i], -i))
+        ref_i = _reference_index(items, dist)
+        if ref_i is not None:
+            out.update(a["token"] for i, (a, _) in enumerate(items) if i != ref_i)
+    return out
+
+
+def check_track_size(anns, cats, dist=None):
+    """Khoa kich thuoc theo track (guideline 4.1): moi chieu lech toi da +-5% so voi keyframe chuan (it bi che, day diem,
+    gan LiDAR nhat). Keyframe chuan la moc: cac frame con lai phai khop no, ke ca khi chung la da so.
+    Tra list (ann, cat, severity, detail, kich_thuoc_tham_chieu). Annotation khong co instance thi bo qua."""
+    res = []
+    for items in _track_groups(anns, cats).values():
+        if len(items) < 2:
+            continue
+        ref_i = _reference_index(items, dist)
+        if ref_i is not None:
             ref = list(items[ref_i][0]["size"])
         else:
-            ref_i = None
             ref = [percentile(sorted(a["size"][d] for a, _ in items), 50) for d in range(3)]
 
         def dev(size, r):
             return max(abs(size[d] - r[d]) / r[d] for d in range(3) if r[d] > 0)
         deviants = [i for i, (a, _) in enumerate(items) if i != ref_i and dev(a["size"], ref) > TRACK_SIZE_TOL]
-        if by_points and len(deviants) > len(items) / 2:        # keyframe tham chieu la box lech so voi da so
-            others = [a["size"] for i, (a, _) in enumerate(items) if i != ref_i]
-            med = [percentile(sorted(s[d] for s in others), 50) for d in range(3)]
-            d_ref = dev(items[ref_i][0]["size"], med)
-            if d_ref > TRACK_SIZE_TOL:
-                a, c = items[ref_i]
-                res.append((a, c, "ERROR" if d_ref > TRACK_SIZE_ERR else "WARNING",
-                            "kích thước lệch %.0f%% so với đa số các keyframe khác của track (nghi keyframe dày điểm nhất "
-                            "bị sai; guideline khóa ±%.0f%%)" % (100 * d_ref, 100 * TRACK_SIZE_TOL), med))
-            continue
+        majority = ref_i is not None and len(deviants) > len(items) / 2
+        if ref_i is not None:
+            ra = items[ref_i][0]
+            src = "keyframe chuẩn (frame %s, %d điểm%s)" % (ra.get("frame", "?"), ra.get("num_lidar_pts") or 0,
+                                                             ", bị che" if ra.get("occluded") else "")
+        else:
+            src = "trung vị"
         for i in deviants:
             a, c = items[i]
             d = dev(a["size"], ref)
-            res.append((a, c, "ERROR" if d > TRACK_SIZE_ERR else "WARNING",
+            sev = "ERROR" if d > TRACK_SIZE_ERR else "WARNING"
+            hint = ""
+            if majority:                       # keyframe chuan khac han da so: khong khang dinh ERROR, nho nguoi kiem lai moc
+                sev = "WARNING"
+                hint = "; ĐA SỐ keyframe khác lệch so với keyframe chuẩn: kiểm lại keyframe chuẩn có đúng không"
+            res.append((a, c, sev,
                         "kích thước lệch %.0f%% so với %s của track (guideline khóa ±%.0f%%; ngoại lệ: mở cửa, bốc dỡ hàng, "
-                        "người cúi/ngồi, ghép/tháo rơ-moóc)" %
-                        (100 * d, "keyframe dày điểm nhất" if by_points else "trung vị", 100 * TRACK_SIZE_TOL), ref))
+                        "người cúi/ngồi, ghép/tháo rơ-moóc)%s" % (100 * d, src, 100 * TRACK_SIZE_TOL, hint), ref))
     return res
 
 
@@ -593,11 +620,14 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     if expect is None:
         expect = build_pts_expect(anns, cats, dist, vis) if dist else {}
 
+    non_ref = non_reference_tokens(anns, cats, dist) if BAD_SIZE_REFERENCE_ONLY else set()
     rows = []
     for a, cat in zip(anns, cats):
         res = check_lidar(a, cat, dist, vis, expect)
         if res:
             rows.append((a["sample_token"], a["token"], cat, "LOW_LIDAR_PTS", res[0], res[1]))
+        if BAD_SIZE_REFERENCE_ONLY and a["token"] in non_ref:
+            continue
         for sev, detail in check_size(cat, a["size"], ranges):
             rows.append((a["sample_token"], a["token"], cat, "BAD_SIZE", sev, detail))
 
@@ -619,7 +649,7 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
 
     # --- Theo guideline: khoa kich thuoc track, yaw muot, quy dao, che > 6 frame, pham vi ---
     motion = anns_motion or anns
-    size_drifts = check_track_size(anns, cats)
+    size_drifts = check_track_size(anns, cats, dist)
     for a, cat, sev, detail, _ref in size_drifts:
         rows.append((a["sample_token"], a["token"], cat, "TRACK_SIZE_DRIFT", sev, detail))
     yaw_jumps = check_yaw_jumps(motion, cats, sample_ts)
@@ -720,7 +750,7 @@ CONFIG_KEYS = [
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
-    "SIZE_SOURCE", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
+    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
     "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]
 

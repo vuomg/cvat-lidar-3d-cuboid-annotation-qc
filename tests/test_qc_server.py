@@ -320,7 +320,10 @@ class TestDemoThroughServer(unittest.TestCase):
         ann = cs.build_payload(neutral, label_ids)
         for i, t in enumerate(ann["tracks"]):
             t["id"] = i + 1
-        svc = qs.QcService(_load(os.path.join(ROOT, "configs", "profile_nuscenes.json")), meta)
+        saved = ({k: getattr(qs.qcrules, k) for k in qs.qcrules.CONFIG_KEYS}, set(qs.qcrules.DISABLED_CHECKS))
+        self.addCleanup(lambda: ([setattr(qs.qcrules, k, v) for k, v in saved[0].items()],
+                                 setattr(qs.qcrules, "DISABLED_CHECKS", saved[1])))     # preset doi cau hinh toan cuc: tra lai
+        svc = qs.QcService(None, meta, preset="nuscenes")          # quy uoc nuScenes (khac du lieu VinFast cua nhom)
         httpd = qs.serve(svc, TOKEN, port=0, quiet=True)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
@@ -336,8 +339,10 @@ class TestDemoThroughServer(unittest.TestCase):
             httpd.server_close()
         self.assertEqual(code, 200)
         self.assertEqual(body["summary"]["cuboids"], 1142)
-        # 27 co goc + 8 co theo guideline (7 LONG_OCCLUSION: track nuScenes bi che > 6 frame; 1 YAW_JUMP o t32:17)
-        self.assertEqual(body["summary"]["flagged"], 35)
+        # 27 co goc + co theo guideline: 7 LONG_OCCLUSION, 2 YAW_JUMP va TRACK_SIZE_DRIFT. Box chen loi kich thuoc (x2) chua
+        # nhieu diem hon box dung nen duoc chon lam keyframe chuan: khi do da so frame con lai bi bao lech (WARNING) - xem
+        # docs/GUIDELINE_COVERAGE.md. Day la du lieu nuScenes (kich thuoc khong khoa theo track), khong phai du lieu cua nhom.
+        self.assertEqual(body["summary"]["flagged"], 73)
         self.assertEqual(body["warnings"], [])                       # co ego pose, du label, du point cloud
         # so voi cach tinh truc tiep
         res = cq.analyze_job(ann, {v: k for k, v in label_ids.items()}, meta["frames"],
@@ -346,7 +351,7 @@ class TestDemoThroughServer(unittest.TestCase):
         issues = {i for it in body["items"] for i in it["issues"]}
         self.assertEqual(issues, {"BAD_SIZE", "BOX_OFFSET", "HEADING_REVERSED", "LOW_LIDAR_PTS", "OVERLAP",
                                   "TRACK_SIZE_DRIFT", "YAW_JUMP", "LONG_OCCLUSION"})
-        self.assertEqual(body["stats"]["suggestions"], 15)
+        self.assertEqual(body["stats"]["suggestions"], 55)       # 15 cu + goi y khoa kich thuoc cho cac frame lech keyframe chuan
 
 
 if __name__ == "__main__":

@@ -52,7 +52,6 @@ MUTATIONS = [
     ("cuboidqc/core/qc.py", "return [i for i in range(1, n) if bad(i) and not (i >= 2 and spike(i - 1))]", "return [i for i in range(1, n) if bad(i)]", "guideline: mui nhon bi bao hai lan"),
     ("cuboidqc/core/qc.py", "if round(span) > MAX_OCCLUDED_FRAMES:", "if round(span) >= MAX_OCCLUDED_FRAMES:", "guideline: bien che > 6 frame"),
     ("cuboidqc/core/qc.py", "if d > limit + SCOPE_MARGIN_M:", "if d > limit:", "guideline: sai so pham vi"),
-    ("cuboidqc/core/qc.py", "if by_points and len(deviants) > len(items) / 2:", "if False:", "guideline: keyframe tham chieu lech so voi da so"),
     ("cuboidqc/core/qc.py", "if SIZE_SOURCE == \"guideline\" and guideline.size_range_wlh(cat):", "if False:", "guideline: khong dung bang kich thuoc"),
     ("cuboidqc/core/qc.py", "if RIDER_INSIDE_BOX and (g1, g2) in RIDER_PAIRS:\n            continue", "if False:\n            continue", "guideline: nguoi ngoi tren xe van duoc coi la cap hop le"),
     ("cuboidqc/core/guideline.py", "        l, w = w, l\n", "        pass\n", "guideline: barrier hoan doi canh dai/ngan"),
@@ -70,6 +69,13 @@ MUTATIONS = [
     ("cuboidqc/core/qc.py", "check_heading(anns_motion or anns, cats, sample_ts) if motion_valid else []", "check_heading(anns_motion or anns, cats, sample_ts)", "he ego: van bao HEADING_REVERSED khi khong co ego pose"),
     ("cuboidqc/core/qc.py", "check_speed(motion, cats, sample_ts) if motion_valid else []", "check_speed(motion, cats, sample_ts)", "he ego: van bao IMPLAUSIBLE_MOTION khi khong co ego pose"),
     ("cuboidqc/cvat/runner.py", "motion_valid=job[\"anns_global\"] is not None", "motion_valid=True", "he ego: runner khong truyen motion_valid"),
+    ("cuboidqc/core/qc.py", "(not items[i][0].get(\"occluded\", False), pts[i], -d(items[i][0]), -i)", "(pts[i], -d(items[i][0]), -i)", "khoa size: keyframe chuan khong uu tien box khong bi che"),
+    ("cuboidqc/core/qc.py", "if BAD_SIZE_REFERENCE_ONLY and a[\"token\"] in non_ref:", "if False:", "khoa size: BAD_SIZE van bao ca frame khong phai keyframe chuan"),
+    ("cuboidqc/core/qc.py", "        if majority:", "        if False:", "khoa size: keyframe chuan lech da so van khang dinh ERROR"),
+    ("cuboidqc/core/qc.py", "return max(range(len(items)), key=lambda i: (not items", "return min(range(len(items)), key=lambda i: (not items", "khoa size: chon keyframe it diem nhat lam moc"),
+    ("cuboidqc/server/app.py", "if headers.get(\"X-QC-Client\") != CLIENT_ID:", "if False:", "no-auth: khong doi header rieng cua extension"),
+    ("cuboidqc/server/app.py", "if _host_name(headers.get(\"Host\") or \"\") not in LOCAL_HOSTS:", "if False:", "no-auth: khong kiem Host (DNS rebinding)"),
+    ("cuboidqc/server/app.py", "return origin is None or origin.startswith((\"chrome-extension://\", \"moz-extension://\"))", "return True", "no-auth: nhan ca Origin cua trang web"),
 ]
 
 

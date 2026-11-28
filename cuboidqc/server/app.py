@@ -272,7 +272,27 @@ def describe_rules(service, profile_name="", config_name=""):
     }
 
 
-def make_handler(service, token, allow_origins, quiet=False):
+CLIENT_ID = "cuboid-qc-extension"        # header X-QC-Client cua extension (che do --no-auth)
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
+def _host_name(host):
+    """'127.0.0.1:1836' -> '127.0.0.1'; '[::1]:1836' -> '[::1]'."""
+    return host[:host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if ":" in host else host
+
+
+def local_client_ok(headers):
+    """Che do khong token: chi nhan yeu cau co header rieng cua extension, gui toi dung dia chi loopback,
+    va khong den tu trang web (Origin http/https). Chan trang web la + DNS rebinding; KHONG chan chuong trinh khac tren may."""
+    if headers.get("X-QC-Client") != CLIENT_ID:           # header la => trinh duyet bat buoc preflight, trang web khong qua duoc
+        return False
+    if _host_name(headers.get("Host") or "") not in LOCAL_HOSTS:                           # chong DNS rebinding (ten mien doc hai tro ve 127.0.0.1)
+        return False
+    origin = headers.get("Origin")
+    return origin is None or origin.startswith(("chrome-extension://", "moz-extension://"))
+
+
+def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
     class Handler(BaseHTTPRequestHandler):
         server_version = "cuboid-qc/" + VERSION
 
@@ -299,6 +319,8 @@ def make_handler(service, token, allow_origins, quiet=False):
             self.wfile.write(body)
 
         def _authorized(self):
+            if no_auth:
+                return local_client_ok(self.headers)
             given = self.headers.get("X-QC-Token", "")
             return bool(token) and hmac.compare_digest(given.encode(), token.encode())
 
@@ -330,7 +352,7 @@ def make_handler(service, token, allow_origins, quiet=False):
         def do_GET(self):
             url = urlparse(self.path)
             if url.path == "/health":
-                return self._send(200, {"ok": True, "version": VERSION, "auth": True, "coords": service.coords,
+                return self._send(200, {"ok": True, "version": VERSION, "auth": not no_auth, "coords": service.coords,
                                         "meta_frames": len(service.meta), "classes": sorted(service.profile["size_ranges"])})
             if url.path == "/rules":
                 return self._guard(lambda: self._send(200, describe_rules(service, service.profile_name, service.config_name)))
@@ -386,8 +408,8 @@ def make_handler(service, token, allow_origins, quiet=False):
     return Handler
 
 
-def serve(service, token, host="127.0.0.1", port=1836, allow_origins=(), quiet=False):
-    return ThreadingHTTPServer((host, port), make_handler(service, token, set(allow_origins), quiet))
+def serve(service, token, host="127.0.0.1", port=1836, allow_origins=(), quiet=False, no_auth=False):
+    return ThreadingHTTPServer((host, port), make_handler(service, token, set(allow_origins), quiet, no_auth))
 
 
 def main():
@@ -402,6 +424,8 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=1836)
     ap.add_argument("--token", help="token xac thuc (mac dinh: bien QC_TOKEN, neu khong co thi doc/ tao file --token-file)")
+    ap.add_argument("--no-auth", action="store_true",
+                    help="khong dung token: chi nhan yeu cau tu extension toi loopback (chan trang web, khong chan chuong trinh khac tren may)")
     ap.add_argument("--token-file", default=str(paths.TOKEN_FILE),
                     help="file luu token on dinh giua cac lan chay (mac dinh .qc_token o thu muc goc)")
     ap.add_argument("--rules-file", help="file luu luat da chinh tu extension (mac dinh: rules.json canh file token)")
@@ -414,18 +438,21 @@ def main():
         qcrules.apply_config(args.config)
     preset = None if (args.profile or args.config) else (args.preset or rulemod.DEFAULT_PRESET)
     profile_path = args.profile or (None if preset else str(paths.PROFILE))
-    token = args.token or os.environ.get("QC_TOKEN") or load_or_create_token(args.token_file)
+    token = None if args.no_auth else (args.token or os.environ.get("QC_TOKEN") or load_or_create_token(args.token_file))
     meta = _load_json(args.meta) if args.meta else None
     rules_file = args.rules_file or os.path.join(os.path.dirname(os.path.abspath(args.token_file)), "rules.json")
     service = QcService(profile_path, meta, args.coords, args.frame_dt, args.cache_mb << 20, rules_file, preset=preset)
     if profile_path:
         service.profile_name = os.path.basename(profile_path)
         service.config_name = os.path.basename(args.config) if args.config else "(mac dinh: guideline)"
-    httpd = serve(service, token, args.host, args.port, args.allow_origin)
+    httpd = serve(service, token, args.host, args.port, args.allow_origin, no_auth=args.no_auth)
     print("QC server: http://%s:%d   (Ctrl+C de dung)" % (args.host, httpd.server_address[1]))
     print("Luat     : %s %s%s" % (service.preset_id or "tuy-chinh", service.ruleset.rules_id(), " (da chinh)" if service.ruleset.modified else ""))
-    print("Token    : %s" % token)
-    print("Dan token vao trang Tuy chon cua extension.")
+    if args.no_auth:
+        print("Xac thuc : KHONG dung token (--no-auth); chi nhan yeu cau tu extension toi 127.0.0.1")
+    else:
+        print("Token    : %s" % token)
+        print("Dan token vao trang Tuy chon cua extension.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

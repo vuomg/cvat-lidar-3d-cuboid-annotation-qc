@@ -26,6 +26,7 @@ EDITABLE = {
     "OVERLAP_WARN_IOU": ("OVERLAP", "IoU cảnh báo", "float", 0.0, 0.95),
     "OVERLAP_ERR_IOU": ("OVERLAP", "IoU báo lỗi", "float", 0.01, 1.0),
     "RIDER_INSIDE_BOX": ("OVERLAP", "Người ngồi trên xe 2 bánh nằm trong box xe", "bool", None, None),
+    "BAD_SIZE_REFERENCE_ONLY": ("BAD_SIZE", "Chỉ xét bảng kích thước ở keyframe chuẩn của track", "bool", None, None),
     "FIT_MIN_SHIFT": ("BOX_OFFSET", "Dịch tối thiểu để báo (m)", "float", 0.1, 3.0),
     "FIT_ERR_SHIFT": ("BOX_OFFSET", "Dịch để báo lỗi (m)", "float", 0.2, 5.0),
     "HEADING_FLIP_DEG": ("HEADING_REVERSED", "Góc lệch hướng (độ)", "float", 90, 180),
