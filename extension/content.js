@@ -9,6 +9,7 @@
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
                   lastApply: false, filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+  const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
 
@@ -128,46 +129,86 @@
 
   const CSS = `
     :host { all: initial; }
-    * { box-sizing: border-box; font-family: system-ui, "Segoe UI", sans-serif; }
-    .fab { position: fixed; left: 64px; bottom: 16px; width: 40px; height: 40px; border-radius: 50%; border: 0;
-           background: #2e7d32; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; z-index: 2147483000;
-           box-shadow: 0 2px 8px rgba(0,0,0,.4); }
-    .fab .n { position: absolute; top: -4px; right: -4px; background: #ef5350; border-radius: 9px; font-size: 10px; padding: 1px 5px; }
-    .panel { position: fixed; left: 16px; bottom: 64px; width: 400px; max-height: 72vh; display: flex; flex-direction: column;
-             background: #1c1f26; color: #e6e8ec; border: 1px solid #333a47; border-radius: 8px; z-index: 2147483000;
-             box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 13px; }
-    .hd { display: flex; align-items: center; padding: 8px 10px; border-bottom: 1px solid #2c313b; font-weight: 600; }
-    .hd .x { margin-left: auto; background: none; border: 0; color: #8b93a1; font-size: 16px; cursor: pointer; }
-    .row { padding: 8px 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    button.b { background: #14161a; color: #e6e8ec; border: 1px solid #3a4150; border-radius: 5px; padding: 5px 9px;
-               cursor: pointer; font-size: 12.5px; }
-    button.b:hover:not([disabled]) { border-color: #4fc3f7; }
+    * { box-sizing: border-box; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+    .panel { --bg:#171a21; --bg2:#1e222b; --bg3:#272c38; --line:#2c3240; --tx:#e8eaf0; --mut:#8e97a8;
+             --err:#ff6b6b; --warn:#ffb454; --ok:#4cc38a; --acc:#5aa9ff; }
+    .fab { position: fixed; left: 64px; bottom: 16px; width: 44px; height: 44px; border-radius: 14px; border: 0;
+           background: linear-gradient(135deg,#2fa36b,#1f7a52); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .5px;
+           cursor: pointer; z-index: 2147483000; box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: transform .12s; }
+    .fab:hover { transform: translateY(-1px) scale(1.04); }
+    .fab .n { position: absolute; top: -6px; right: -6px; background: #ff6b6b; border-radius: 10px; font-size: 10.5px;
+              padding: 1px 6px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+    .panel { position: fixed; left: 16px; bottom: 70px; width: 420px; max-height: 78vh; display: flex; flex-direction: column;
+             background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 12px; z-index: 2147483000;
+             box-shadow: 0 12px 36px rgba(0,0,0,.55); font-size: 13px; overflow: hidden; }
+    .hd { display: flex; align-items: center; gap: 8px; padding: 11px 12px 11px 14px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+    .hd .ttl { font-weight: 700; font-size: 14px; }
+    .hd .job { background: var(--bg3); color: var(--mut); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; }
+    .hd .x { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; background: none; border: 0; color: var(--mut); font-size: 17px; cursor: pointer; }
+    .hd .x:hover { background: var(--bg3); color: var(--tx); }
+    .acts { display: flex; gap: 8px; padding: 12px 14px 10px; }
+    button.b { font-size: 13px; border-radius: 8px; padding: 8px 12px; cursor: pointer; border: 1px solid var(--line);
+               background: var(--bg3); color: var(--tx); transition: border-color .12s, background .12s; }
+    button.b:hover:not([disabled]) { border-color: var(--acc); }
     button.b[disabled] { opacity: .45; cursor: default; }
-    button.b.primary { border-color: #2e7d32; }
-    button.b.warn { border-color: #b8860b; }
-    select { background: #14161a; color: #e6e8ec; border: 1px solid #3a4150; border-radius: 4px; padding: 3px 5px; font-size: 12px; }
-    .msg { padding: 0 10px 6px; color: #8b93a1; font-size: 12px; }
-    .err { color: #ef5350; white-space: pre-wrap; }
-    .warnbox { margin: 0 10px 6px; padding: 5px 8px; background: #3a2f12; color: #ffcc66; border-radius: 4px; font-size: 12px; }
-    .chips { padding: 0 10px 6px; display: flex; gap: 5px; flex-wrap: wrap; }
-    .chip { background: #262b36; border-radius: 10px; padding: 1px 8px; font-size: 11.5px; cursor: pointer; border: 1px solid transparent; }
-    .chip.on { border-color: #4fc3f7; }
-    .list { overflow: auto; flex: 1; border-top: 1px solid #2c313b; min-height: 60px; }
-    .it { display: flex; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #252a34; cursor: pointer; }
-    .it:hover { background: #232733; } .it.act { background: #2a3040; }
+    button.b.primary { flex: 1; background: var(--ok); border-color: var(--ok); color: #06210f; font-weight: 700; }
+    button.b.primary:hover:not([disabled]) { background: #62d69d; border-color: #62d69d; }
+    button.b.ghost { background: transparent; }
+    button.b.sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+    .spin { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -2px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,.25); border-top-color: var(--acc); animation: sp .8s linear infinite; }
+    @keyframes sp { to { transform: rotate(360deg); } }
+    .status { padding: 0 14px 8px; color: var(--mut); font-size: 12px; line-height: 1.45; }
+    .status.err { color: var(--err); white-space: pre-wrap; }
+    .hint { margin: 0 14px 10px; padding: 8px 10px; background: #33290f; border: 1px solid #5b4716; color: #ffd27a;
+            border-radius: 8px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
+    .hint span { flex: 1; }
+    .warnbox { margin: 0 14px 8px; padding: 6px 10px; background: #33290f; color: #ffd27a; border-radius: 8px; font-size: 12px; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 14px 10px; }
+    .card { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; cursor: pointer; text-align: left; color: var(--tx); }
+    .card .v { font-size: 20px; font-weight: 800; line-height: 1.15; }
+    .card .k { font-size: 11px; color: var(--mut); }
+    .card.e .v { color: var(--err); } .card.w .v { color: var(--warn); }
+    .card.on { border-color: var(--acc); background: var(--bg3); }
+    .chips { padding: 0 14px 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; color: var(--mut); }
+    .chip b { color: var(--tx); margin-left: 3px; }
+    .chip.on { border-color: var(--acc); color: var(--tx); background: var(--bg3); }
+    .bar { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-top: 1px solid var(--line); background: var(--bg2); }
+    .bar .cnt { margin-left: auto; color: var(--mut); font-size: 12px; }
+    .list { overflow: auto; flex: 1; min-height: 70px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
+    .fh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 5px 14px; cursor: pointer;
+          background: var(--bg); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 700; color: var(--mut);
+          text-transform: uppercase; letter-spacing: .4px; }
+    .fh:hover { color: var(--tx); } .fh .c { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; }
+    .it { display: flex; gap: 10px; margin: 6px 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg2);
+          border: 1px solid var(--line); border-left: 4px solid var(--mut); cursor: pointer; }
+    .it:hover { background: #222733; } .it.act { border-color: var(--acc); background: #232b3b; }
+    .it.ERROR { border-left-color: var(--err); } .it.WARNING { border-left-color: var(--warn); }
     .grow { flex: 1; min-width: 0; }
-    .fh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer;
-          background: #20242d; border-bottom: 1px solid #2c313b; font-size: 12px; font-weight: 600; color: #cfd6e2; }
-    .fh:hover { background: #262b36; } .fh .c { margin-left: auto; font-weight: 400; color: #8b93a1; }
-    .cid { align-self: flex-start; flex: none; min-width: 34px; text-align: center; border-radius: 4px; padding: 1px 5px;
-           font-size: 12px; font-weight: 700; background: #2f3b52; color: #cfe4ff; border: 1px solid #44567a; }
-    .cid.na { background: #2a2d35; color: #8b93a1; border-color: #3a4150; font-weight: 400; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex: none; }
-    .t { font-weight: 600; } .m { color: #8b93a1; font-size: 12px; }
-    .note { color: #aab1be; font-size: 11.5px; word-break: break-word; }
-    .fix { color: #66bb6a; font-size: 11.5px; } .auto { background: #1f3d27; border-radius: 6px; padding: 0 5px; margin-left: 4px; }
-    .empty { padding: 14px 10px; color: #8b93a1; }
+    .cid { align-self: flex-start; flex: none; min-width: 38px; text-align: center; border-radius: 6px; padding: 2px 6px;
+           font-size: 12px; font-weight: 700; background: #2b3955; color: #cfe4ff; }
+    .cid.na { background: var(--bg3); color: var(--mut); font-weight: 400; }
+    .t { font-weight: 650; font-size: 13px; } .m { color: var(--mut); font-size: 11.5px; margin-top: 1px; }
+    .note { color: #b4bbc9; font-size: 12px; margin-top: 3px; word-break: break-word; }
+    .fix { margin-top: 5px; color: var(--ok); font-size: 12px; }
+    .auto { background: #1b3b2b; border-radius: 8px; padding: 0 6px; margin-left: 5px; font-size: 11px; }
+    .empty { padding: 26px 20px; color: var(--mut); text-align: center; line-height: 1.6; }
+    .empty .big { font-size: 26px; display: block; margin-bottom: 4px; }
+    .foot { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
+    .foot .tx { flex: 1; font-size: 12px; color: var(--mut); line-height: 1.35; }
+    .foot .tx b { color: var(--tx); }
+    button.b.write { background: var(--acc); border-color: var(--acc); color: #04172e; font-weight: 700; }
   `;
+
+  // Ten de doc cua tung loai co
+  const ISSUE_NAME = {
+    LOW_LIDAR_PTS: 'Ít điểm LiDAR', BAD_SIZE: 'Kích thước bất thường', OVERLAP: 'Hai box chồng nhau',
+    HEADING_REVERSED: 'Hướng bị ngược', BOX_OFFSET: 'Box lệch khỏi điểm', TRACK_SIZE_DRIFT: 'Kích thước đổi trong track',
+    YAW_JUMP: 'Hướng nhảy đột ngột', IMPLAUSIBLE_MOTION: 'Chuyển động vô lý', LONG_OCCLUSION: 'Che quá lâu',
+    OUT_OF_SCOPE: 'Ngoài phạm vi gán nhãn',
+  };
+  const nameOf = (i) => ISSUE_NAME[i] || i;
 
   /** replaceChildren nhung bo qua null / false (tranh chu "null" lot vao giao dien). */
   function put(el, ...nodes) {
@@ -214,7 +255,6 @@
     if (!host) return;
     host.style.display = state.job ? '' : 'none';
     const r = state.last && state.last.result;
-    // nut tron: so loi
     put(els.fab, 'QC', r && r.summary.flagged ? h('span', { class: 'n' }, r.summary.flagged) : null);
     els.panel.style.display = state.open ? '' : 'none';
     if (!state.open) return;
@@ -223,73 +263,89 @@
     const canWrite = !!(r && r.can_write && (!r.plan || L.planSteps(r.plan).length)) && !state.busy;
     const items = r ? L.filterItems(r.items, state.filter) : [];
     const issues = Object.keys(issueCounts());
+    const bySev = r ? r.summary.by_severity || {} : {};
 
-    const header = h('div', { class: 'hd' }, 'Cuboid QC', h('span', { class: 'm', style: 'margin-left:8px;font-weight:400' },
-      state.job ? `job ${state.job.jobId}` : ''), h('button', { class: 'x', onclick: toggle, title: 'Đóng' }, '×'));
+    const header = h('div', { class: 'hd' }, h('span', { class: 'ttl' }, 'Cuboid QC'),
+      state.job ? h('span', { class: 'job' }, `job ${state.job.jobId}`) : null,
+      h('button', { class: 'x', onclick: toggle, title: 'Đóng' }, '×'));
 
-    const buttons = h('div', { class: 'row' },
-      h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) }, 'Chạy QC'),
-      h('button', { class: 'b warn', disabled: state.busy, onclick: () => run(true),
+    const acts = h('div', { class: 'acts' },
+      h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) },
+        state.busy ? h('span', { class: 'spin' }) : null, state.busy ? 'Đang chạy...' : (r ? 'Chạy lại QC' : 'Chạy QC')),
+      h('button', { class: 'b ghost', disabled: state.busy, onclick: () => run(true),
                     title: state.policy === 'all' ? 'Chính sách "all": áp dụng mọi gợi ý (có thể làm hỏng nhãn đúng)' :
-                      'Chỉ tự sửa loại an toàn (lật hướng khi ERROR, sửa kích thước theo track)' }, 'Tự sửa (xem trước)'),
-      h('button', { class: 'b', disabled: !canWrite, onclick: write },
-        state.lastApply ? 'Ghi thay đổi tự sửa vào job' : 'Ghi cờ & gợi ý vào job'));
+                      'Xem trước các sửa an toàn (lật hướng khi ERROR, sửa kích thước theo track). Chưa ghi gì vào job.' },
+        'Xem trước tự sửa'));
 
     const status = [];
-    if (state.busy || state.msg) status.push(h('div', { class: 'msg' }, state.msg));
+    if (state.busy && state.msg) status.push(h('div', { class: 'status' }, state.msg));
+    else if (state.msg) status.push(h('div', { class: 'status' }, state.msg));
     if (state.err) {
-      status.push(h('div', { class: 'msg err' }, state.err));
+      status.push(h('div', { class: 'status err' }, state.err));
       const hint = fixHint(state.err);
-      if (hint) status.push(h('div', { class: 'warnbox' }, hint, ' ',
-        h('button', { class: 'b', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')));
+      if (hint) status.push(h('div', { class: 'hint' }, h('span', {}, hint),
+        h('button', { class: 'b sm', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')));
     }
     if (r) {
-      status.push(h('div', { class: 'msg' }, `${r.summary.cuboids} cuboid, ${r.summary.flagged} bị cờ` +
-        (state.lastApply ? ` | sẽ tự sửa ${r.stats.applied}, giữ lại ${r.stats.skipped} gợi ý cho người quyết định` : '')));
       if (state.last.restoredAt) {
         const mins = Math.max(0, Math.round((Date.now() - state.last.restoredAt) / 60000));
-        status.push(h('div', { class: 'msg' }, `Kết quả lưu từ ${mins} phút trước (tải lại trang không làm mất). Bấm "Chạy QC" để cập nhật.`));
+        status.push(h('div', { class: 'status' }, `Kết quả lưu từ ${mins} phút trước. Bấm "Chạy lại QC" để cập nhật.`));
       }
       for (const w of r.warnings) status.push(h('div', { class: 'warnbox' }, w));
     }
 
-    const chips = h('div', { class: 'chips' }, issues.map((i) => h('span', {
-      class: 'chip' + (state.filter.issue === i ? ' on' : ''),
-      onclick: () => { state.filter.issue = state.filter.issue === i ? '' : i; render(); },
-      title: helpOf(i),
-    }, `${i} ${issueCounts()[i]}`)));
+    const setSev = (s) => { state.filter.severity = state.filter.severity === s ? '' : s; render(); };
+    const card = (cls, v, k, sev) => h('button', { class: 'card ' + cls + (state.filter.severity === sev && sev ? ' on' : ''),
+                                                    onclick: () => (sev ? setSev(sev) : (state.filter.severity = '', render())) },
+      h('div', { class: 'v' }, v), h('div', { class: 'k' }, k));
+    const cards = r ? h('div', { class: 'cards' },
+      card('e', bySev.ERROR || 0, 'Lỗi', 'ERROR'), card('w', bySev.WARNING || 0, 'Cảnh báo', 'WARNING'),
+      card('', r.summary.cuboids, 'Cuboid đã kiểm', '')) : null;
 
-    const sevSel = h('select', { onchange: (e) => { state.filter.severity = e.target.value; render(); } },
-      ['', 'ERROR', 'WARNING'].map((s) => h('option', { value: s, selected: state.filter.severity === s }, s || 'Mọi mức')));
+    const chips = r && issues.length ? h('div', { class: 'chips' }, issues.map((i) => h('span', {
+      class: 'chip' + (state.filter.issue === i ? ' on' : ''), title: helpOf(i),
+      onclick: () => { state.filter.issue = state.filter.issue === i ? '' : i; render(); },
+    }, nameOf(i), h('b', {}, issueCounts()[i])))) : null;
+
+    const bar = r && r.items.length ? h('div', { class: 'bar' },
+      h('button', { class: 'b sm', title: 'Lỗi trước', onclick: () => step(-1) }, '◀ Trước'),
+      h('button', { class: 'b sm', title: 'Lỗi sau', onclick: () => step(1) }, 'Sau ▶'),
+      h('span', { class: 'cnt' }, `${items.length} / ${r.items.length} mục`)) : null;
 
     ensureUiIds();
     const itemRow = (it) => {
       const cid = L.uiIdOf(state.uiIds, it);
-      return h('div', { class: 'it' + (state.active === it.token ? ' act' : ''), onclick: () => go(it),
+      return h('div', { class: 'it ' + it.severity + (state.active === it.token ? ' act' : ''), onclick: () => go(it),
                         title: 'Bấm: nhảy tới frame và chọn đối tượng này trong danh sách bên phải của CVAT' },
-        h('span', { class: 'dot', style: `background:${SEV_COLOR[it.severity]}` }),
         h('span', { class: 'cid' + (cid === null ? ' na' : ''),
                     title: cid === null ? 'Chưa xác định được ID trong CVAT' :
                       `ID đối tượng hiển thị ở danh sách bên phải của CVAT (track ${it.track_id !== null && it.track_id !== undefined ? it.track_id : '-'})` },
           cid === null ? '?' : '#' + cid),
         h('div', { class: 'grow' },
-          h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join('\n') }, it.issues.join(', ')),
-          h('div', { class: 'm' }, `${it.label} · ${it.severity}` + (it.pos ? ` · x=${it.pos[0]}, y=${it.pos[1]} (${it.dist} m)` : '')),
+          h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join(NL) }, it.issues.map(nameOf).join(' · ')),
+          h('div', { class: 'm' }, `${it.label} · ${it.severity === 'ERROR' ? 'Lỗi' : 'Cảnh báo'}` + (it.pos ? ` · cách xe ${it.dist} m` : '')),
           h('div', { class: 'note' }, it.notes[0] || ''),
-          it.fix ? h('div', { class: 'fix' }, it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
+          it.fix ? h('div', { class: 'fix' }, '→ ' + it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
     };
     const groups = r ? L.groupByFrame(items, state.uiIds) : [];
-    const list = h('div', { class: 'list' }, !r ? h('div', { class: 'empty' }, 'Bấm "Chạy QC" để kiểm tra job này.') :
-      !items.length ? h('div', { class: 'empty' }, r.items.length ? 'Không có lỗi khớp bộ lọc.' : 'Không phát hiện lỗi nào.') :
+    const list = h('div', { class: 'list' },
+      !r ? h('div', { class: 'empty' }, h('span', { class: 'big' }, '🔍'),
+        'Bấm ', h('b', {}, 'Chạy QC'), ' để kiểm tra job này.', h('br'), 'Chỉ đọc: chưa ghi gì vào CVAT.') :
+      !items.length ? h('div', { class: 'empty' }, h('span', { class: 'big' }, r.items.length ? '🔎' : '✅'),
+        r.items.length ? 'Không có mục nào khớp bộ lọc.' : 'Không phát hiện lỗi nào.') :
       groups.map((g) => [
         h('div', { class: 'fh', title: 'Nhảy tới frame này', onclick: () => jumpToFrame(g.frame) },
-          `Frame ${g.frame}`, h('span', { class: 'c' }, `${g.items.length} lỗi`)),
+          `Frame ${g.frame}`, h('span', { class: 'c' }, `${g.items.length} mục`)),
         ...g.items.map(itemRow)]));
 
-    put(els.panel, header, buttons, ...status, r ? chips : null, r ? h('div', { class: 'row' }, sevSel,
-      h('button', { class: 'b', title: 'Lỗi trước', onclick: () => step(-1) }, '◀ Trước'),
-      h('button', { class: 'b', title: 'Lỗi sau', onclick: () => step(1) }, 'Sau ▶'),
-      h('span', { class: 'm' }, `${items.length} lỗi`)) : null, list);
+    const foot = r ? h('div', { class: 'foot' },
+      h('div', { class: 'tx' }, state.lastApply ?
+        h('span', {}, h('b', {}, `Sẽ sửa ${r.stats.applied} box`), ` · giữ ${r.stats.skipped} gợi ý cho người quyết định`) :
+        h('span', {}, h('b', {}, `${r.summary.flagged} cờ`), ` + ${r.stats.suggestions} cuboid gợi ý sẽ ghi vào job`)),
+      h('button', { class: 'b write', disabled: !canWrite, onclick: write },
+        state.lastApply ? 'Ghi thay đổi' : 'Ghi vào job')) : null;
+
+    put(els.panel, header, acts, ...status, cards, chips, bar, list, foot);
   }
 
   // ---------------------------------------------------------------- hanh dong
