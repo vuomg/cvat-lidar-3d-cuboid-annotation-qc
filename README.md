@@ -122,8 +122,9 @@ pip install -r requirements.txt
 # 1) QC trên nuScenes (không cần CVAT)
 python -m cuboidqc.core.qc --dataroot <thư mục nuScenes> --version v1.0-mini
 
-# 2) Trong CVAT: chạy server, nạp thư mục extension vào Chrome/Edge, bấm QC trong job
-python scripts/run_server.py
+# 2) Trong CVAT: chạy server QC bằng Docker, nạp thư mục extension vào Chrome/Edge, bấm QC trong job
+docker compose up -d --build
+docker compose logs qc-server        # lấy token để dán vào extension
 ```
 
 Chi tiết từng bước, cách nạp extension và xử lý sự cố: [`SETUP.md`](SETUP.md). Cách dùng extension và danh sách kiểm tra thủ công:

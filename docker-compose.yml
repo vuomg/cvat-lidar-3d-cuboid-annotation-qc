@@ -1,0 +1,19 @@
+# Server QC cho extension. Chay: docker compose up -d --build ; xem token: docker compose logs qc-server
+services:
+  qc-server:
+    build: .
+    ports:
+      # CHI publish ra 127.0.0.1 cua may host (khong lo ra mang LAN). Dung bo "127.0.0.1:".
+      - "127.0.0.1:8766:8766"
+    volumes:
+      - qc_state:/state            # giu .qc_token
+    restart: unless-stopped
+
+  # Chay bo test Python: docker compose --profile test run --rm tests
+  tests:
+    build: .
+    profiles: ["test"]
+    entrypoint: ["python", "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-s", "tests"]
+
+volumes:
+  qc_state:

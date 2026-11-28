@@ -7,8 +7,9 @@ Hướng dẫn từ đầu đến khi dùng được nút **QC** trong CVAT. Cá
 
 | Thành phần | Bắt buộc? | Ghi chú |
 |---|---|---|
-| Python 3.10+ (đã thử 3.11) | Có | |
-| `numpy` | Có | `pip install -r requirements.txt` |
+| Docker (Docker Desktop) | Có, để chạy server QC | Đã thử Docker 29.9.2; xem mục 3.1 |
+| Python 3.10+ (đã thử 3.11) | Chỉ khi chạy không qua Docker | Image Docker đã có sẵn Python 3.11 |
+| `numpy` | Chỉ khi chạy không qua Docker | `pip install -r requirements.txt` |
 | Chrome hoặc Edge (Manifest V3) | Để dùng extension | Đã thử: Chrome (đầy đủ), Edge (nạp và kết nối) |
 | CVAT chạy local (Docker) | Để dùng trong CVAT | Đã thử bản **2.81.1** tại `http://localhost:8080` |
 | Node.js 18+ | Chỉ để chạy test JS | `node --test` |
@@ -36,6 +37,22 @@ rồi mở `data\viewer.html` bằng trình duyệt.
 ## 3. Dùng trong CVAT bằng extension
 
 ### 3.1 Chạy server QC
+
+**Cách chính: Docker** (cần Docker Desktop; không phải cài Python hay numpy trên máy):
+```powershell
+docker compose up -d --build
+docker compose logs qc-server        # in token; token được giữ trong volume nên các lần sau không đổi
+```
+Cổng chỉ được publish ra `127.0.0.1:8766` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
+**đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**. Có ego pose của demo (kiểm tra hướng ngược):
+`docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`. Dừng: `docker compose down`
+(thêm `-v` nếu muốn xóa cả token). Chạy test Python trong container:
+`docker compose --profile test run --rm tests`.
+
+Nếu `docker compose build` dừng với thông báo `additional privileges requested: --allow=fs.read=Dockerfile` (Docker
+mới dùng bake), build trực tiếp: `docker build -t cuboid-qc-qc-server .` rồi `docker compose up -d`.
+
+**Cách thay thế: chạy thẳng bằng Python** (để phát triển):
 ```powershell
 python scripts\run_server.py
 ```

@@ -1,0 +1,10 @@
+.git
+data/
+.qc_token
+.cvat_login.xml
+**/__pycache__/
+*.pyc
+node_modules/
+*.gif
+browser_test/
+screenshots/

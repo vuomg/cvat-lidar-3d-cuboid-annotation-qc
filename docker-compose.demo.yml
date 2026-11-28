@@ -1,0 +1,8 @@
+# Them ego pose cua demo de kiem tra huong nguoc.
+# Chay: docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+# Can co data/demo_data/meta.json (tao bang: python -m cuboidqc.cvat.demo ...).
+services:
+  qc-server:
+    command: ["--meta", "/demo/meta.json"]
+    volumes:
+      - ./data/demo_data:/demo:ro
