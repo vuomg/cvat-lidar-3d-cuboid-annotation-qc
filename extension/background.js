@@ -25,7 +25,7 @@ async function callServer(msg) {
     try { json = await r.json(); } catch (e) { /* khong phai JSON */ }
     return { status: r.status, json };
   } catch (e) {
-    return { networkError: `Khong ket noi duoc server QC (${cfg.serverUrl}). Server chua chay: mo terminal o thu muc repo va chay `docker compose up -d`. (${e.message})` };
+    return { networkError: `Khong ket noi duoc server QC (${cfg.serverUrl}). Server chua chay: mo terminal o thu muc repo va chay "docker compose up -d". (${e.message})` };
   }
 }
 
