@@ -94,6 +94,24 @@ class TestAuthAndCache(ServerCase):
         self.assertTrue(body["ok"])
         self.assertNotIn(TOKEN, json.dumps(body))
 
+    def test_rules_requires_token_and_lists_every_checker(self):
+        self.assertEqual(self.http.call("GET", "/rules", token=None)[0], 401)
+        self.assertEqual(self.http.call("GET", "/rules", token="sai")[0], 401)
+        code, body, _ = self.http.call("GET", "/rules")
+        self.assertEqual(code, 200)
+        ids = [c["id"] for c in body["checks"]]
+        for want in ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "BOX_OFFSET", "HEADING_REVERSED", "TRACK_SIZE_DRIFT",
+                     "YAW_JUMP", "IMPLAUSIBLE_MOTION", "LONG_OCCLUSION", "OUT_OF_SCOPE"):
+            self.assertIn(want, ids)
+        self.assertEqual(body["size_source"], qs.qcrules.SIZE_SOURCE)
+        self.assertFalse(body["has_ego_pose"])                           # khong co --meta
+        enabled = {c["id"]: c["enabled"] for c in body["checks"]}
+        self.assertFalse(enabled["HEADING_REVERSED"])                    # can ego pose
+        self.assertFalse(enabled["IMPLAUSIBLE_MOTION"])
+        self.assertTrue(enabled["TRACK_SIZE_DRIFT"])
+        self.assertNotIn(TOKEN, json.dumps(body))
+        self.assertEqual(body["size_ranges"], {c: v.get("dims") for c, v in self.service.profile.get("size_ranges", {}).items()})
+
     def test_other_routes_require_token(self):
         self.assertEqual(self.http.call("GET", "/frames?job=j", token=None)[0], 401)
         self.assertEqual(self.http.call("GET", "/frames?job=j", token="sai")[0], 401)

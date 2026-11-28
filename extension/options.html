@@ -15,8 +15,8 @@
 </head>
 <body>
 <h2>Cuboid QC cho CVAT</h2>
-<p class="hint">Extension cần server QC chạy trên máy: <code>python scripts/run_server.py</code>.
-Server in ra một <b>token</b> (lưu trong <code>.qc_token</code>), dán vào ô bên dưới.</p>
+<p class="hint">Extension cần server QC chạy trên máy: <code>docker compose up -d</code>.
+Lấy token bằng <code>powershell -File scripts/copy_token.ps1</code> (chép vào clipboard), rồi dán vào ô bên dưới.</p>
 
 <label for="serverUrl">Địa chỉ server QC</label>
 <input id="serverUrl" placeholder="http://127.0.0.1:8766">
@@ -33,6 +33,7 @@ Server in ra một <b>token</b> (lưu trong <code>.qc_token</code>), dán vào �
 
 <button id="save">Lưu</button><button id="test">Kiểm tra kết nối</button>
 <div id="status"></div>
+<pre id="rules" style="white-space:pre-wrap;font:12px/1.5 system-ui;color:#555;margin-top:14px"></pre>
 <script src="options.js"></script>
 </body>
 </html>

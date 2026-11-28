@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  lastApply: false, filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+                  lastApply: false, showRules: false, rules: null, rulesErr: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -198,6 +198,21 @@
     .foot { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
     .foot .tx { flex: 1; font-size: 12px; color: var(--mut); line-height: 1.35; }
     .foot .tx b { color: var(--tx); }
+    .rules { overflow: auto; flex: 1; padding: 4px 14px 12px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
+    .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
+    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
+    .kv span:nth-child(odd) { color: var(--mut); }
+    .rule { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+    .rule.off { opacity: .55; }
+    .rule .n { font-weight: 650; font-size: 12.5px; } .rule .n i { font-style: normal; font-weight: 400; color: var(--mut); font-size: 11px; margin-left: 6px; }
+    .rule .m { overflow-wrap: anywhere; }
+    .rule .d { color: #b4bbc9; font-size: 12px; margin-top: 2px; }
+    .tag { display: inline-block; border-radius: 8px; padding: 0 7px; font-size: 11px; margin-left: 6px; background: #1b3b2b; color: var(--ok); }
+    .tag.off { background: #3a3320; color: var(--warn); }
+    details { font-size: 12px; } details summary { cursor: pointer; color: var(--acc); }
+    table.sz { border-collapse: collapse; margin-top: 6px; width: 100%; font-size: 11.5px; }
+    table.sz td, table.sz th { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+    table.sz th { color: var(--mut); font-weight: 600; }
     button.b.write { background: var(--acc); border-color: var(--acc); color: #04172e; font-weight: 700; }
   `;
 
@@ -251,6 +266,57 @@
     return r ? r.summary.by_issue : {};
   }
 
+  function toggleRules() {
+    state.showRules = !state.showRules;
+    if (state.showRules && !state.rules) loadRules();
+    render();
+  }
+
+  async function loadRules() {
+    state.rulesErr = '';
+    try {
+      const r = await server.call('GET', '/rules');
+      if (r.status !== 200) throw new Error(r.json && r.json.error ? r.json.error : 'HTTP ' + r.status);
+      state.rules = r.json;
+    } catch (e) { state.rulesErr = e.message; }
+    render();
+  }
+
+  const fmt = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v).replace(/"/g, '') : String(v));
+
+  function rulesView() {
+    const R = state.rules;
+    if (state.rulesErr) {
+      const hint = fixHint(state.rulesErr);
+      return h('div', { class: 'rules' }, h('div', { class: 'status err' }, state.rulesErr),
+        hint ? h('div', { class: 'hint', style: 'margin:0' }, h('span', {}, hint),
+          h('button', { class: 'b sm', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')) : null);
+    }
+    if (!R) return h('div', { class: 'rules' }, h('div', { class: 'empty' }, h('span', { class: 'spin' }), 'Đang tải luật...'));
+    const meta = R.profile_meta || {};
+    const sizes = Object.entries(R.size_ranges || {});
+    return h('div', { class: 'rules' },
+      h('h4', {}, 'Cấu hình server'),
+      h('div', { class: 'kv' },
+        h('span', {}, 'Profile'), h('span', {}, R.profile || '-'),
+        h('span', {}, 'Ngưỡng (config)'), h('span', {}, R.config || '-'),
+        h('span', {}, 'Nguồn kích thước'), h('span', {}, R.size_source === 'guideline' ? 'Bảng guideline 4.3 ± sai số' : 'Thống kê từ dữ liệu'),
+        h('span', {}, 'Người trên xe 2 bánh'), h('span', {}, R.rider_inside_box ? 'Nằm trong box Two_wheels' : 'Là box riêng'),
+        h('span', {}, 'Ego pose'), h('span', {}, R.has_ego_pose ? 'Có' : 'Không (tắt kiểm tra hướng theo vận tốc)'),
+        meta.source ? [h('span', {}, 'Số điểm LiDAR kỳ vọng lấy từ'), h('span', {}, `${meta.n_boxes || '?'} box, ${meta.source}`)] : null),
+      h('h4', {}, `Các kiểm tra (${R.checks.filter((c) => c.enabled).length}/${R.checks.length} đang bật)`),
+      R.checks.map((c) => h('div', { class: 'rule' + (c.enabled ? '' : ' off') },
+        h('div', { class: 'n' }, c.name, h('i', {}, c.id),
+          h('span', { class: 'tag' + (c.enabled ? '' : ' off') }, c.enabled ? 'bật' : 'tắt: cần ego pose')),
+        h('div', { class: 'd' }, c.rule),
+        h('div', { class: 'm' }, Object.entries(c.params).map(([k, v]) => `${k}=${fmt(v)}`).join(' · ')))),
+      sizes.length ? h('details', {}, h('summary', {}, `Khoảng kích thước từng class (${sizes.length})`),
+        h('table', { class: 'sz' }, h('tr', {}, h('th', {}, 'Class'), h('th', {}, 'w (m)'), h('th', {}, 'l (m)'), h('th', {}, 'h (m)')),
+          sizes.map(([c, d]) => h('tr', {}, h('td', {}, c.replace(/^(vehicle|human|movable_object)\./, '')),
+            (d || []).map((x) => h('td', {}, x[0].toFixed(2) + ' – ' + x[1].toFixed(2))))))) : null,
+      h('div', { class: 'm', style: 'margin-top:10px' }, 'Chỉ xem. Muốn đổi luật: sửa configs/*.json rồi chạy lại server.'));
+  }
+
   function render() {
     if (!host) return;
     host.style.display = state.job ? '' : 'none';
@@ -267,7 +333,10 @@
 
     const header = h('div', { class: 'hd' }, h('span', { class: 'ttl' }, 'Cuboid QC'),
       state.job ? h('span', { class: 'job' }, `job ${state.job.jobId}`) : null,
-      h('button', { class: 'x', onclick: toggle, title: 'Đóng' }, '×'));
+      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: toggleRules,
+                    title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? '← Kết quả' : 'Luật đang áp dụng'),
+      h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, '×'));
+    if (state.showRules) { put(els.panel, header, rulesView()); return; }
 
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) },

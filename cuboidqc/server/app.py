@@ -4,9 +4,9 @@
 Server KHONG can dang nhap CVAT: extension doc nhan / point cloud tu CVAT bang phien dang nhap cua nguoi dung,
 gui sang day de tinh, roi tu ghi ket qua nguoc vao CVAT. Server chi tinh toan.
 
-  python -m cuboidqc.server.app --profile profile.json [--meta demo_data/meta.json] [--port 8766] [--token ...]
+  python -m cuboidqc.server.app --profile profile.json [--config config.json] [--meta demo_data/meta.json] [--port 8766] [--token ...]
 
-API (tat ca tru /health can header X-QC-Token):
+API (tat ca tru /health can header X-QC-Token; /rules: luat dang ap dung, chi doc):
   GET  /health                      -> {ok, version, auth, coords, ...}
   GET  /frames?job=KEY              -> {have: {"<idx>": so_byte_pcd}}      (frame da co trong cache)
   PUT  /frames/<idx>?job=KEY        body = file .pcd goc                    (nap point cloud)
@@ -27,7 +27,8 @@ from urllib.parse import parse_qs, urlparse
 
 from cuboidqc.cvat import runner as cq
 from cuboidqc import paths
-from cuboidqc.core import pcdio as pcdio
+from cuboidqc.core import guideline, pcdio as pcdio
+from cuboidqc.core import qc as qcrules
 
 VERSION = "0.1"
 MAX_BODY = 96 * 1024 * 1024
@@ -72,6 +73,7 @@ class FrameCache:
 class QcService:
     def __init__(self, profile, meta=None, coords="ego", frame_dt=0.5, cache_bytes=1 << 30):
         self.profile = profile if isinstance(profile, dict) else _load_json(profile)
+        self.profile_name = self.config_name = ""          # chi de hien thi (main dat)
         self.meta = {f["name"]: f for f in meta["frames"]} if meta else {}
         self.coords = coords
         self.frame_dt = frame_dt
@@ -185,6 +187,44 @@ class QcService:
         }
 
 
+def describe_rules(service, profile_name="", config_name=""):
+    """Luat dang ap dung cua server: nguon kich thuoc, tung checker + nguong, khoang kich thuoc tung class (chi doc)."""
+    q = qcrules
+    has_pose = bool(service.meta)
+    src = q.SIZE_SOURCE
+    pct = lambda v: "%g%%" % (v * 100)
+    checks = [
+        ("LOW_LIDAR_PTS", "Ít điểm LiDAR", True, "Dưới %s số điểm kỳ vọng của class ở khoảng cách đó (hoặc dưới MIN_PTS)" % pct(q.LOW_FRAC),
+         {"LOW_FRAC": q.LOW_FRAC, "MIN_PTS": q.MIN_PTS}),
+        ("BAD_SIZE", "Kích thước bất thường", True,
+         "Ngoài khoảng kích thước của class (%s)" % ("bảng guideline 4.3 ± sai số" if src == "guideline" else "thống kê dữ liệu"),
+         {"SIZE_SOURCE": src, "SIZE_TOL": guideline.SIZE_TOL}),
+        ("OVERLAP", "Hai box chồng nhau", True, "IoU ≥ %g: cảnh báo, ≥ %g: lỗi" % (q.OVERLAP_WARN_IOU, q.OVERLAP_ERR_IOU),
+         {"OVERLAP_WARN_IOU": q.OVERLAP_WARN_IOU, "OVERLAP_ERR_IOU": q.OVERLAP_ERR_IOU, "RIDER_INSIDE_BOX": q.RIDER_INSIDE_BOX}),
+        ("BOX_OFFSET", "Box lệch khỏi điểm", True, "Dịch box ≥ %g m thì khớp điểm hơn: cảnh báo; ≥ %g m: lỗi" % (q.FIT_MIN_SHIFT, q.FIT_ERR_SHIFT),
+         {"FIT_MIN_SHIFT": q.FIT_MIN_SHIFT, "FIT_ERR_SHIFT": q.FIT_ERR_SHIFT}),
+        ("HEADING_REVERSED", "Hướng bị ngược", has_pose, "Lệch ≥ %d° so với hướng chạy, khi xe chạy ≥ %g m/s" % (q.HEADING_FLIP_DEG, q.MIN_SPEED),
+         {"HEADING_FLIP_DEG": q.HEADING_FLIP_DEG, "MIN_SPEED": q.MIN_SPEED}),
+        ("TRACK_SIZE_DRIFT", "Kích thước đổi trong track", True,
+         "Lệch > %s so với keyframe dày điểm nhất: cảnh báo; > %s: lỗi" % (pct(q.TRACK_SIZE_TOL), pct(q.TRACK_SIZE_ERR)),
+         {"TRACK_SIZE_TOL": q.TRACK_SIZE_TOL, "TRACK_SIZE_ERR": q.TRACK_SIZE_ERR}),
+        ("YAW_JUMP", "Hướng nhảy đột ngột", True, "≥ %d° giữa hai keyframe: cảnh báo; ≥ %d°: lỗi" % (q.YAW_JUMP_DEG, q.YAW_JUMP_ERR_DEG),
+         {"YAW_JUMP_DEG": q.YAW_JUMP_DEG, "YAW_JUMP_ERR_DEG": q.YAW_JUMP_ERR_DEG}),
+        ("IMPLAUSIBLE_MOTION", "Chuyển động vô lý", has_pose, "Vận tốc suy ra vượt giới hạn của class",
+         {"SPEED_LIMIT": q.SPEED_LIMIT}),
+        ("LONG_OCCLUSION", "Che quá lâu", True, "Che liên tiếp > %d keyframe mà vẫn giữ cùng ID" % q.MAX_OCCLUDED_FRAMES,
+         {"MAX_OCCLUDED_FRAMES": q.MAX_OCCLUDED_FRAMES}),
+        ("OUT_OF_SCOPE", "Ngoài phạm vi gán nhãn", True, "Box xa hơn phạm vi của class (+%g m)" % q.SCOPE_MARGIN_M,
+         {"SCOPE_M": guideline.SCOPE_M, "SCOPE_MARGIN_M": q.SCOPE_MARGIN_M}),
+    ]
+    return {
+        "profile": profile_name, "config": config_name, "size_source": src, "rider_inside_box": q.RIDER_INSIDE_BOX,
+        "has_ego_pose": has_pose, "coords": service.coords, "profile_meta": service.profile.get("meta", {}),
+        "checks": [{"id": i, "name": n, "enabled": e, "rule": r, "params": pr} for i, n, e, r, pr in checks],
+        "size_ranges": {c: v.get("dims") for c, v in sorted(service.profile.get("size_ranges", {}).items())},
+    }
+
+
 def make_handler(service, token, allow_origins, quiet=False):
     class Handler(BaseHTTPRequestHandler):
         server_version = "cuboid-qc/" + VERSION
@@ -245,6 +285,8 @@ def make_handler(service, token, allow_origins, quiet=False):
             if url.path == "/health":
                 return self._send(200, {"ok": True, "version": VERSION, "auth": True, "coords": service.coords,
                                         "meta_frames": len(service.meta), "classes": sorted(service.profile["size_ranges"])})
+            if url.path == "/rules":
+                return self._guard(lambda: self._send(200, describe_rules(service, service.profile_name, service.config_name)))
             if url.path == "/frames":
                 job = parse_qs(url.query).get("job", [""])[0]
                 return self._guard(lambda: self._send(200, {"have": service.cache.status(job)}))
@@ -290,6 +332,7 @@ def serve(service, token, host="127.0.0.1", port=8766, allow_origins=(), quiet=F
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--profile", default=str(paths.PROFILE), help="profile tham chieu (qcprofile.py)")
+    ap.add_argument("--config", help="file JSON ghi de nguong (vd configs/config_nuscenes.json); mac dinh: nguong theo guideline")
     ap.add_argument("--meta", help="meta.json (ego pose theo ten frame) de kiem tra huong, tuy chon")
     ap.add_argument("--coords", choices=["ego", "global"], default="ego",
                     help="he toa do cua nhan khi khong co --meta: ego (bo qua kiem tra huong) hoac global")
@@ -304,9 +347,13 @@ def main():
     ap.add_argument("--cache-mb", type=int, default=1024)
     args = ap.parse_args()
 
+    if args.config:
+        qcrules.apply_config(args.config)
     token = args.token or os.environ.get("QC_TOKEN") or load_or_create_token(args.token_file)
     meta = _load_json(args.meta) if args.meta else None
     service = QcService(_load_json(args.profile), meta, args.coords, args.frame_dt, args.cache_mb << 20)
+    service.profile_name = os.path.basename(args.profile)
+    service.config_name = os.path.basename(args.config) if args.config else "(mac dinh: guideline)"
     httpd = serve(service, token, args.host, args.port, args.allow_origin)
     print("QC server: http://%s:%d   (Ctrl+C de dung)" % (args.host, httpd.server_address[1]))
     print("Token    : %s" % token)
