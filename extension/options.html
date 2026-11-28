@@ -19,7 +19,7 @@
 Lấy token bằng <code>powershell -File scripts/copy_token.ps1</code> (chép vào clipboard), rồi dán vào ô bên dưới.</p>
 
 <label for="serverUrl">Địa chỉ server QC</label>
-<input id="serverUrl" placeholder="http://127.0.0.1:8766">
+<input id="serverUrl" placeholder="http://127.0.0.1:1836">
 
 <label for="token">Token</label>
 <input id="token" type="password" autocomplete="off" placeholder="dán token do server in ra">
@@ -31,7 +31,7 @@ Lấy token bằng <code>powershell -File scripts/copy_token.ps1</code> (chép v
 </select>
 <p class="hint warn">Với "all", dịch box tự động đã được đo là làm hỏng nhãn đúng ở phần lớn trường hợp. Chỉ dùng khi bạn sẽ xem lại từng box.</p>
 
-<button id="save">Lưu</button><button id="test">Kiểm tra kết nối</button>
+<button id="save">Lưu</button><button id="test">Kiểm tra kết nối</button><button id="paste">Dán token từ clipboard</button>
 <div id="status"></div>
 <pre id="rules" style="white-space:pre-wrap;font:12px/1.5 system-ui;color:#555;margin-top:14px"></pre>
 <script src="options.js"></script>

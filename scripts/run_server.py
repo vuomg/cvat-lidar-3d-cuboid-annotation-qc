@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chay server QC tu bat ky thu muc nao (tu them thu muc goc vao sys.path).
 
-  python scripts/run_server.py [--meta data/demo_data/meta.json] [--port 8766] ...
+  python scripts/run_server.py [--meta data/demo_data/meta.json] [--port 1836] ...
 Moi tham so duoc chuyen cho cuboidqc.server.app (xem: python scripts/run_server.py --help).
 """
 import os

@@ -7,27 +7,23 @@ Bang kich thuoc ben duoi la HOP (min/max) cua cac dong cung class trong guidelin
   Pedestrian = nguoi lon + tre em            Two_wheels = co nguoi + dung (xe may/xe dap)
 Thu tu moi bo: (Length, Width, Height) nhu guideline (qc.py dung (w, l, h): xem size_range_wlh).
 """
-SIZE_TABLE = {   # class: ((L_lo, L_hi), (W_lo, W_hi), (H_lo, H_hi))  [m]
-    "Car": ((3.8, 5.3), (1.70, 2.10), (1.40, 2.10)),
-    "Truck": ((5.2, 12.0), (1.85, 2.60), (1.80, 4.00)),
-    "Trailer": ((2.0, 16.0), (1.50, 2.60), (0.80, 4.10)),
-    "Bus": ((10.0, 18.5), (2.50, 2.60), (3.00, 3.50)),
-    "Construction_vehicle": ((4.0, 12.0), (2.00, 3.20), (2.50, 4.00)),
-    "Pedestrian": ((0.3, 0.9), (0.3, 0.9), (0.90, 1.95)),
-    "Two_wheels": ((1.6, 2.3), (0.50, 0.95), (1.00, 1.90)),
-    "Barrier": ((1.0, 3.0), (0.40, 0.70), (0.80, 1.10)),
-}
-# Sai so cho phep (muc 3): Vehicle +-5%; Vulnerable road user va Static object +-10%
-SIZE_TOL = {"Car": 0.05, "Truck": 0.05, "Trailer": 0.05, "Bus": 0.05, "Construction_vehicle": 0.05,
-            "Pedestrian": 0.10, "Two_wheels": 0.10, "Barrier": 0.10}
-# Pham vi can gan nhan (muc 2): Vehicle <= 50 m, Pedestrian/Two_wheels <= 40 m, Barrier <= 30 m
-SCOPE_M = {"Car": 50, "Truck": 50, "Trailer": 50, "Bus": 50, "Construction_vehicle": 50,
-           "Pedestrian": 40, "Two_wheels": 40, "Barrier": 30}
+# Du lieu nam o configs/guideline.json (sua file do, khong sua code). Chi doc mot lan khi import.
+import hashlib
+import json
 
+from cuboidqc import paths
+
+GUIDELINE_FILE = paths.CONFIGS / "guideline.json"
+with open(GUIDELINE_FILE, "rb") as _f:
+    _raw = _f.read()
+GUIDELINE_HASH = hashlib.sha1(_raw).hexdigest()[:8]        # doi khi bang guideline doi: dua vao ma phien ban luat
+_d = json.loads(_raw.decode("utf-8"))
+SIZE_TABLE = {c: tuple(tuple(x) for x in v) for c, v in _d["SIZE_TABLE"].items()}   # ((L_lo,L_hi),(W_lo,W_hi),(H_lo,H_hi)) [m]
+SIZE_TOL = dict(_d["SIZE_TOL"])      # muc 3: Vehicle +-5%; Vulnerable road user va Static object +-10%
+SCOPE_M = dict(_d["SCOPE_M"])        # muc 2: Vehicle <= 50 m, Pedestrian/Two_wheels <= 40 m, Barrier <= 30 m
 # Barrier: guideline noi "Huong cua Barrier lay theo be ngang" => yaw chay theo canh NGAN, canh dai nam ngang huong.
-# Bang ghi canh dai la 'Length' nhung trong he cua tool (w = ngang huong, l = doc huong) canh dai la w. Khop nuScenes
-# (barrier w ~2.07 m, l ~0.64 m). CAN XAC NHAN voi mentor / du lieu CVAT that cua nhom.
-LONG_SIDE_ACROSS_HEADING = {"Barrier"}
+# CAN XAC NHAN voi mentor / du lieu CVAT that cua nhom (khop nuScenes: barrier w ~2.07 m, l ~0.64 m).
+LONG_SIDE_ACROSS_HEADING = set(_d["LONG_SIDE_ACROSS_HEADING"])
 
 # Ten category nuScenes / ten chuan cua tool / ten label cua guideline -> class guideline
 _EXACT = {

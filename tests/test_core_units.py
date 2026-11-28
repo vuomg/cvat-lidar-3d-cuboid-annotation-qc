@@ -163,7 +163,7 @@ class TestCheckLidar(unittest.TestCase):
         self.assertIsNone(self._check(5, d=None))       # xe: nguong co dinh 5
         sev, detail = self._check(4, d=None)
         self.assertEqual(sev, "ERROR")
-        self.assertIn("nguong co dinh", detail)
+        self.assertIn("ngưỡng cố định", detail)
 
     def test_threshold_never_below_one(self):
         e = {("human.pedestrian.adult", 0): (qc.MIN_EXPECTED_MEDIAN, 30, "class")}   # 0.2*8 = 1.6 -> 2

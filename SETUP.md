@@ -43,7 +43,7 @@ rồi mở `data\viewer.html` bằng trình duyệt.
 docker compose up -d --build
 powershell -File scripts/copy_token.ps1      # chép token vào clipboard (không in ra); dán vào Tùy chọn extension một lần, token giữ nguyên ở các lần sau
 ```
-Cổng chỉ được publish ra `127.0.0.1:8766` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
+Cổng chỉ được publish ra `127.0.0.1:1836` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
 **đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**. Có ego pose của demo (kiểm tra hướng ngược):
 `docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`. Dừng: `docker compose down`
 (thêm `-v` nếu muốn xóa cả token). Chạy test Python trong container:
@@ -56,7 +56,7 @@ mới dùng bake), build trực tiếp: `docker build -t cuboid-qc-qc-server .` 
 ```powershell
 python scripts\run_server.py
 ```
-Server lắng nghe `127.0.0.1:8766` và in **token**. Token được lưu trong `.qc_token` (cùng thư mục repo) nên các lần chạy sau
+Server lắng nghe `127.0.0.1:1836` và in **token**. Token được lưu trong `.qc_token` (cùng thư mục repo) nên các lần chạy sau
 **giữ nguyên**, bạn chỉ phải dán một lần. Giữ cửa sổ này mở khi dùng extension.
 
 Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help`):
@@ -73,7 +73,7 @@ Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help
 2. Bật **Developer mode**.
 3. Bấm **Load unpacked** và chọn thư mục **`extension`** của repo (thư mục chứa `manifest.json`, không phải thư mục gốc repo).
 4. Ở thẻ extension chọn **Details → Extension options**, điền:
-   - **Địa chỉ server:** `http://127.0.0.1:8766`
+   - **Địa chỉ server:** `http://127.0.0.1:1836`
    - **Token:** nội dung file `.qc_token` (hoặc token server đã in)
 5. Bấm **Kiểm tra kết nối**: phải thấy "Kết nối tốt". "TOKEN SAI" nghĩa là token chưa khớp.
 
@@ -86,6 +86,16 @@ Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang
 
 Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Extension không tự sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
+
+### Luật QC (bật/tắt và chỉnh ngưỡng)
+Có hai **bộ luật đặt tên** trong `configs/presets/`: `guideline_v1` (mặc định, theo 3D Cuboid Annotation Guideline V1, dùng cho dữ liệu của nhóm)
+và `nuscenes` (quy ước nuScenes, dùng cho demo và các số đo trên nuScenes Mini). Chọn ở đầu form "Luật đang áp dụng" hoặc khởi động bằng
+`--preset nuscenes`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.
+Trong panel của extension, nút **Luật đang áp dụng** hiện form: công tắc từng checker và các ngưỡng chỉnh được (có kiểm giá trị).
+Luật lưu ở server (`/state/rules.json` trong volume `qc_state`) nên mọi người dùng chung, và còn nguyên sau khi khởi động lại.
+Mỗi lần chạy QC ghi **mã luật** (ví dụ `0cb3fe87`, thêm `*` nếu đã chỉnh so với mặc định) vào kết quả và vào ghi chú cờ trong job,
+để hai lần chạy khác luật không bị so sánh nhầm. Bảng guideline 4.3 (kích thước, phạm vi, sai số) **không** chỉnh trong form:
+sửa `configs/guideline.json` qua git rồi build lại image.
 
 ### 3.3b Chạy checker trên một job CVAT thật bằng dòng lệnh (chỉ đọc)
 Không cần extension. Đặt đăng nhập **trong terminal của bạn** (không ghi ra file; tool không bao giờ hỏi mật khẩu):

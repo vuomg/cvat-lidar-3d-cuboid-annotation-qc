@@ -107,6 +107,7 @@ SPEED_LIMIT = {"vehicle.car": 45.0, "vehicle.truck": 35.0, "vehicle.trailer": 35
                "human.": 10.0, "movable_object.barrier": 1.0}   # m/s, heuristic: vuot => quy dao khong hop ly
 MAX_OCCLUDED_FRAMES = 6        # che > 6 keyframe phai ket thuc track (guideline 4.2)
 SCOPE_MARGIN_M = 2.0           # sai so khi so voi pham vi 50/40/30 m
+DISABLED_CHECKS = set()     # checker bi tat (core/rules.py, extension): cac issue nay bi bo khoi ket qua
 RIDER_INSIDE_BOX = True        # guideline: nguoi ngoi tren xe nam TRONG box Two_wheels (nuScenes tach rieng -> dat False)
 FRAME_DT_S = 0.5               # giay giua hai frame
 RIDER_PAIRS = (("vehicle.bicycle", "human."), ("vehicle.motorcycle", "human."))
@@ -201,14 +202,14 @@ def check_lidar(a, cat, dist, vis, expect):
         if med < MIN_EXPECTED_MEDIAN:    # vung nay vat nao cung it diem -> khong the ket luan
             return None
         thr =max(1, int(round(LOW_FRAC * med)))
-        where = "d=%.0fm [%s], trung vi %s=%d (n=%d)" % (d, bin_label(dist_bin(d)), src, med, cnt)
+        where = "d=%.0f m [%s], trung vị %s=%d (n=%d)" % (d, bin_label(dist_bin(d)), src, med, cnt)
     else:   # khong co khoang cach / it mau -> nguong co dinh
         thr = min_pts_for(cat)
-        where = "nguong co dinh"
+        where = "ngưỡng cố định"
     if n >= thr:
         return None
     if level in ("v0-40", "1"):          # bi che >60%: it diem la binh thuong
-        return ("INFO", "num_lidar_pts=%d < %d, bi che nhieu; %s" % (n, thr, where))
+        return ("INFO", "num_lidar_pts=%d < %d, bị che nhiều; %s" % (n, thr, where))
     sev = "ERROR" if level in WELL_VISIBLE else "WARNING"
     return (sev, "num_lidar_pts=%d < %d; %s" % (n, thr, where))
 
@@ -250,7 +251,7 @@ def check_size(cat, size, ranges):
         if v < lo or v > hi:
             hard = v < lo / HARD_FACTOR or v > hi * HARD_FACTOR
             issues.append(("ERROR" if hard else "WARNING",
-                           "%s=%.2f ngoai [%.2f, %.2f] (%s)" % (name, v, lo, hi, src)))
+                           "%s=%.2f ngoài [%.2f, %.2f] (%s)" % (name, v, lo, hi, src)))
     return issues
 
 
@@ -436,16 +437,16 @@ def check_track_size(anns, cats):
             if d_ref > TRACK_SIZE_TOL:
                 a, c = items[ref_i]
                 res.append((a, c, "ERROR" if d_ref > TRACK_SIZE_ERR else "WARNING",
-                            "kich thuoc lech %.0f%% so voi da so cac keyframe khac cua track (nghi keyframe day diem nhat "
-                            "bi sai; guideline khoa +-%.0f%%)" % (100 * d_ref, 100 * TRACK_SIZE_TOL), med))
+                            "kích thước lệch %.0f%% so với đa số các keyframe khác của track (nghi keyframe dày điểm nhất "
+                            "bị sai; guideline khóa ±%.0f%%)" % (100 * d_ref, 100 * TRACK_SIZE_TOL), med))
             continue
         for i in deviants:
             a, c = items[i]
             d = dev(a["size"], ref)
             res.append((a, c, "ERROR" if d > TRACK_SIZE_ERR else "WARNING",
-                        "kich thuoc lech %.0f%% so voi %s cua track (guideline khoa +-%.0f%%; ngoai le: mo cua, boc do hang, "
-                        "nguoi cui/ngoi, ghep/thao ro-moc)" %
-                        (100 * d, "keyframe day diem nhat" if by_points else "trung vi", 100 * TRACK_SIZE_TOL), ref))
+                        "kích thước lệch %.0f%% so với %s của track (guideline khóa ±%.0f%%; ngoại lệ: mở cửa, bốc dỡ hàng, "
+                        "người cúi/ngồi, ghép/tháo rơ-moóc)" %
+                        (100 * d, "keyframe dày điểm nhất" if by_points else "trung vị", 100 * TRACK_SIZE_TOL), ref))
     return res
 
 
@@ -602,17 +603,17 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     overlaps = check_overlap(anns, cats)
     for a, b, ca, cb, sev, iou, cont in overlaps:
         for x, y, cx in ((a, b, ca), (b, a, cb)):
-            note = ("; theo guideline nguoi ngoi tren xe phai nam TRONG box Two_wheels, khong gan Pedestrian rieng"
+            note = ("; theo guideline người ngồi trên xe phải nằm TRONG box Two_wheels, không gán Pedestrian riêng"
                     if RIDER_INSIDE_BOX and is_rider_pair(ca, cb) else "")
             rows.append((x["sample_token"], x["token"], cx, "OVERLAP", sev,
-                         "IoU3D=%.2f, chua=%.0f%% voi %s (%s)%s" % (iou, 100 * cont, y["token"][:8],
+                         "IoU3D=%.2f, chứa=%.0f%% với %s (%s)%s" % (iou, 100 * cont, y["token"][:8],
                                                                     cb if x is a else ca, note)))
 
     # --- Huong nguoc chieu di chuyen ---
     headings = check_heading(anns_motion or anns, cats, sample_ts)
     for a, cat, sev, diff, speed, _vel_yaw in headings:
         rows.append((a["sample_token"], a["token"], cat, "HEADING_REVERSED", sev,
-                     "yaw lech %.0f do so voi van toc, toc do %.1f m/s" % (diff, speed)))
+                     "yaw lệch %.0f° so với vận tốc, tốc độ %.1f m/s" % (diff, speed)))
 
     # --- Theo guideline: khoa kich thuoc track, yaw muot, quy dao, che > 6 frame, pham vi ---
     motion = anns_motion or anns
@@ -622,20 +623,20 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     yaw_jumps = check_yaw_jumps(motion, cats, sample_ts)
     for a, cat, sev, jump in yaw_jumps:
         rows.append((a["sample_token"], a["token"], cat, "YAW_JUMP", sev,
-                     "yaw nhay %.0f do so voi keyframe truoc (guideline: yaw doi muot)" % jump))
+                     "yaw nhảy %.0f° so với keyframe trước (guideline: yaw đổi mượt)" % jump))
     speed_jumps = check_speed(motion, cats, sample_ts)
     for a, cat, sev, v, limit in speed_jumps:
         rows.append((a["sample_token"], a["token"], cat, "IMPLAUSIBLE_MOTION", sev,
-                     "vi tri nhay so voi keyframe truoc: %.1f m/s (> %.1f m/s hop ly cho class nay)" % (v, limit)))
+                     "vị trí nhảy so với keyframe trước: %.1f m/s (> %.1f m/s hợp lý cho class này)" % (v, limit)))
     occlusion_runs = check_occlusion_runs(anns, cats, sample_ts)
     for a, cat, sev, n_frames in occlusion_runs:
         rows.append((a["sample_token"], a["token"], cat, "LONG_OCCLUSION", sev,
-                     "bi che %d frame lien tiep (> %d): guideline yeu cau ket thuc track va tao track moi" %
+                     "bị che %d frame liên tiếp (> %d): guideline yêu cầu kết thúc track và tạo track mới" %
                      (n_frames, MAX_OCCLUDED_FRAMES)))
     scopes = check_scope(anns, cats, dist)
     for a, cat, sev, d, limit in scopes:
         rows.append((a["sample_token"], a["token"], cat, "OUT_OF_SCOPE", sev,
-                     "cach xe %.0f m, ngoai pham vi gan nhan %d m cua class (guideline: chuyen Outside)" % (d, limit)))
+                     "cách xe %.0f m, ngoài phạm vi gán nhãn %d m của class (guideline: chuyển Outside)" % (d, limit)))
 
     # --- Box lech khoi vat the (dung point cloud that) ---
     offsets = {}

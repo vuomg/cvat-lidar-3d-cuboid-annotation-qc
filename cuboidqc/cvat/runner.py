@@ -44,6 +44,11 @@ def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile):
     """
     job = ca.load_job(annotations, labels_by_id, frames)
     ranges, expect, medians = qcprofile.load(profile)
+    if qc.SIZE_SOURCE == "guideline":               # sua configs/guideline.json co hieu luc ngay, khong can sinh lai profile
+        for cat, (_dims, src) in list(ranges.items()):
+            g = qc.guideline.size_range_wlh(cat)
+            if g and src == "guideline":            # chi doi class ma profile von lay tu guideline (profile nuScenes giu nguyen)
+                ranges[cat] = (g, "guideline")
     frame_of = {f.get("sample_token", "frame%d" % i): i for i, f in enumerate(frames)}
     get_pts = points_by_frame if callable(points_by_frame) else points_by_frame.get
     cache = {}
@@ -84,7 +89,8 @@ def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile):
     for r in rows:                              # LOW_LIDAR_PTS: chi goi y kiem tra thu cong (BOX_OFFSET lo phan dich box)
         if r[3] == "LOW_LIDAR_PTS" and r[4] != "INFO":
             sugg[(r[1], "LOW_LIDAR_PTS")] = fixes.fix_lidar(by_tok[r[1]], None)
-    rows = [r for r in rows if r[1] in job["refs"]]
+    off = qc.DISABLED_CHECKS
+    rows = [r for r in rows if r[1] in job["refs"] and r[3] not in off]
     rows.sort(key=lambda r: (SEV_ORDER[r[4]], r[3], r[1]))
     return {"rows": rows, "sugg": sugg, "job": job}
 
@@ -131,7 +137,7 @@ def _fix_allowed(policy, fx, info):
     return False
 
 
-def plan_writeback(annotations, result, label_ids, attr_ids, apply=False, apply_policy="conservative"):
+def plan_writeback(annotations, result, label_ids, attr_ids, apply=False, apply_policy="conservative", note_tag=""):
     """Tinh cac thao tac PATCH can thuc hien.
 
     Tra {"delete": body, "update": body, "create": body, "stats": {...}} (body = {shapes, tracks, tags}).
@@ -174,7 +180,7 @@ def plan_writeback(annotations, result, label_ids, attr_ids, apply=False, apply_
             n_flag += 1
             fixes_for = [sugg[(token, i)] for i in info["issues"] if (token, i) in sugg]
             vals = {"qc_issue": "%s %s" % (info["severity"], ", ".join(info["issues"])),
-                    "qc_note": " | ".join(info["notes"] + [f["text"] for f in fixes_for])[:1000]}
+                    "qc_note": " | ".join(info["notes"] + [f["text"] for f in fixes_for])[:1000 - len(note_tag)] + note_tag}
             if apply:
                 auto = None
                 for f in fixes_for:

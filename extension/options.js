@@ -1,4 +1,4 @@
-const DEFAULTS = { serverUrl: 'http://127.0.0.1:8766', token: '', policy: 'conservative' };
+const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '', policy: 'conservative' };
 const $ = (id) => document.getElementById(id);
 
 function show(msg, cls) {
@@ -7,11 +7,34 @@ function show(msg, cls) {
   el.className = cls || '';
 }
 
+const OLD_DEFAULT_URL = 'http://127.0.0.1:8766';       // cong cu cua ban truoc: tu doi sang cong moi
+
 async function load() {
   const cfg = await chrome.storage.local.get(DEFAULTS);
+  let migrated = false;
+  if (cfg.serverUrl === OLD_DEFAULT_URL) {
+    cfg.serverUrl = DEFAULTS.serverUrl;
+    await chrome.storage.local.set({ serverUrl: cfg.serverUrl });
+    migrated = true;
+  }
   $('serverUrl').value = cfg.serverUrl;
   $('token').value = cfg.token;
   $('policy').value = cfg.policy;
+  if (migrated) show('Đã tự đổi địa chỉ cũ (cổng 8766) sang ' + cfg.serverUrl + '.', 'ok');
+  if (cfg.token) await check(migrated);                  // tu kiem khi mo trang: dia chi / token con dung khong
+  else show('Chưa có token. Chạy scripts/copy_token.ps1 rồi bấm "Dán token từ clipboard".', 'bad');
+}
+
+/** Dan token tu clipboard (nut bam), luu va kiem tra luon. Neu trinh duyet chan thi dan bang Ctrl+V. */
+async function pasteToken() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) { /* bi chan */ }
+  const t = cleanToken(text);
+  if (!/^[A-Za-z0-9_-]{16,}$/.test(t)) {
+    return show('Clipboard không có token hợp lệ. Chạy scripts/copy_token.ps1 rồi thử lại, hoặc dán bằng Ctrl+V vào ô Token.', 'bad');
+  }
+  $('token').value = t;
+  await test();
 }
 
 /** Chap nhan token dan thua: khoang trang, xuong dong, dau nhay, hoac ca dong "Token : xxx". */
@@ -33,12 +56,16 @@ async function save() {
 
 async function test() {
   if (!(await save())) return;
-  show('Đang kiểm tra...');
+  await check(false);
+}
+
+async function check(keepMsg) {
+  if (!keepMsg) show('Đang kiểm tra...');
   const h = await chrome.runtime.sendMessage({ type: 'qc-call', method: 'GET', path: '/health' });
   if (h.networkError) return show(h.networkError, 'bad');
   if (h.status !== 200) return show('Server trả về HTTP ' + h.status, 'bad');
   const f = await chrome.runtime.sendMessage({ type: 'qc-call', method: 'GET', path: '/frames?job=ping' });
-  if (f.status === 401) return show('Server chạy (phiên bản ' + h.json.version + ') nhưng TOKEN SAI.', 'bad');
+  if (f.status === 401) return show('Server chạy (phiên bản ' + h.json.version + ') nhưng TOKEN SAI hoặc đã cũ (server được tạo lại). Chạy scripts/copy_token.ps1, bấm "Dán token từ clipboard".', 'bad');
   if (f.status !== 200) return show('Server trả về HTTP ' + f.status + ' khi kiểm tra token.', 'bad');
   show('Kết nối tốt. Server QC phiên bản ' + h.json.version + ', ' + h.json.classes.length + ' class tham chiếu.' +
        (h.json.meta_frames ? '\nCó ego pose cho ' + h.json.meta_frames + ' frame.' : '\nKhông có ego pose: bỏ qua kiểm tra hướng ngược.'), 'ok');
@@ -58,4 +85,5 @@ async function showRules() {
 
 $('save').addEventListener('click', save);
 $('test').addEventListener('click', test);
+$('paste').addEventListener('click', pasteToken);
 load();

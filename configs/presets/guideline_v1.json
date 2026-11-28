@@ -1,0 +1,7 @@
+{
+ "id": "guideline_v1",
+ "name": "Guideline V1",
+ "desc": "Theo 3D Cuboid Annotation Guideline V1: bảng kích thước 4.3, sai số ±5%/±10%, phạm vi 50/40/30 m, người ngồi trên xe 2 bánh nằm trong box. Dùng cho dữ liệu của nhóm.",
+ "profile": "profile.json",
+ "config": "config.json"
+}

@@ -151,7 +151,7 @@ class TestTrackSizeLock(unittest.TestCase):
         anns = [box("A", 0, size=(1.9, 5.4, 1.6), pts=200)] + [box("A", k, pts=20) for k in range(1, 6)]
         f = self._flags(anns)
         self.assertEqual(list(f), ["A_0"])
-        self.assertIn("da so", f["A_0"][3])
+        self.assertIn("đa số", f["A_0"][3])
 
     def test_without_points_uses_track_median(self):
         anns = [box("A", k) for k in range(5)] + [box("A", 5, size=(1.9, 5.4, 1.6))]

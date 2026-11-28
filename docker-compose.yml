@@ -4,7 +4,7 @@ services:
     build: .
     ports:
       # CHI publish ra 127.0.0.1 cua may host (khong lo ra mang LAN). Dung bo "127.0.0.1:".
-      - "127.0.0.1:8766:8766"
+      - "127.0.0.1:1836:1836"
     volumes:
       - qc_state:/state            # giu .qc_token
     restart: unless-stopped

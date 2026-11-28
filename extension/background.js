@@ -2,12 +2,12 @@
  * Content script khong goi truc tiep duoc server (khac origin, CORS) nen nho service worker (co host_permissions). */
 importScripts('lib.js');
 
-const DEFAULTS = { serverUrl: 'http://127.0.0.1:8766', token: '', policy: 'conservative' };
+const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '', policy: 'conservative' };
 // Chi cho phep goi cac duong dan cua server QC, khong cho content script goi URL tuy y.
 const ALLOWED_PATH = /^\/(health|rules|frames(\/\d+)?|qc)(\?.*)?$/;
 
 async function callServer(msg) {
-  if (!ALLOWED_PATH.test(msg.path || '')) return { networkError: 'Duong dan khong hop le: ' + msg.path };
+  if (!ALLOWED_PATH.test(msg.path || '')) return { networkError: 'Đường dẫn không hợp lệ: ' + msg.path };
   const cfg = await chrome.storage.local.get(DEFAULTS);
   const url = cfg.serverUrl.replace(/\/+$/, '') + msg.path;
   const headers = { 'X-QC-Token': cfg.token || '' };
@@ -25,7 +25,7 @@ async function callServer(msg) {
     try { json = await r.json(); } catch (e) { /* khong phai JSON */ }
     return { status: r.status, json };
   } catch (e) {
-    return { networkError: `Khong ket noi duoc server QC (${cfg.serverUrl}). Server chua chay: mo terminal o thu muc repo va chay "docker compose up -d". (${e.message})` };
+    return { networkError: `Không kết nối được server QC (${cfg.serverUrl}). Server chưa chạy: mở terminal ở thư mục repo và chạy "docker compose up -d". (${e.message})` };
   }
 }
 

@@ -54,7 +54,7 @@ def fix_size(a, cat, ranges, medians):
     b = box_of(a)
     b["size"] = size
     return {"kind": "resize", "basis": "class", "box": b,
-            "text": "Dua kich thuoc ve trung vi cua class: " + ", ".join(changed) + " (m)"}
+            "text": "Đưa kích thước về trung vị của class: " + ", ".join(changed) + " (m)"}
 
 
 def fix_size_by_track(a, others, min_others=3, tol=0.10, min_consistent=0.8):
@@ -75,7 +75,7 @@ def fix_size_by_track(a, others, min_others=3, tol=0.10, min_consistent=0.8):
     b = box_of(a)
     b["size"] = med
     return {"kind": "resize", "basis": "track", "box": b,
-            "text": "Dua kich thuoc ve trung vi cua track (%d frame khac): %s (m)" %
+            "text": "Đưa kích thước về trung vị của track (%d frame khác): %s (m)" %
                     (len(inliers), " x ".join("%.2f" % x for x in (med[1], med[0], med[2])))}
 
 
@@ -83,9 +83,9 @@ def fix_heading(a, diff_deg, vel_yaw):
     yaw = qc.yaw_of(a["rotation"])
     if abs(diff_deg - 180) <= 30:
         return {"kind": "flip_yaw", "box": box_of(a, yaw + math.pi),
-                "text": "Lat huong 180 do (yaw lech %.0f do so voi huong di chuyen)" % diff_deg}
+                "text": "Lật hướng 180° (yaw lệch %.0f° so với hướng di chuyển)" % diff_deg}
     return {"kind": "align_yaw", "box": box_of(a, vel_yaw),
-            "text": "Can theo huong di chuyen (yaw lech %.0f do)" % diff_deg}
+            "text": "Căn theo hướng di chuyển (yaw lệch %.0f°)" % diff_deg}
 
 
 def fix_overlap(a, b, cat_a, cat_b, iou, cont):
@@ -95,9 +95,9 @@ def fix_overlap(a, b, cat_a, cat_b, iou, cont):
         victim = a if (na, a["token"]) <= (nb, b["token"]) else b
         if victim is a:
             return {"kind": "delete", "delete": a["token"], "box": None,
-                    "text": "Co ve la box trung (IoU %.2f). Giu box nhieu diem hon, xoa box nay" % iou}
+                    "text": "Có vẻ là box trùng (IoU %.2f). Giữ box nhiều điểm hơn, xóa box này" % iou}
         return {"kind": "review", "box": None,
-                "text": "Co ve la box trung (IoU %.2f). Nen xoa box kia (%s), giu box nay" % (iou, b["token"][:8])}
+                "text": "Có vẻ là box trùng (IoU %.2f). Nên xóa box kia (%s), giữ box này" % (iou, b["token"][:8])}
     return {"kind": "review", "box": None,
             "text": "Hai box chong nhau (IoU %.2f, chua %.0f%%). Tach box ra hoac xoa neu thua" % (iou, 100 * cont)}
 
@@ -138,17 +138,17 @@ def refit_box(a, pts):
 def fix_lidar(a, pts):
     if pts is None:
         return {"kind": "review", "box": None,
-                "text": "It diem LiDAR: kiem tra box co dung vat the khong (khong co point cloud de tu dong dich box)"}
+                "text": "Ít điểm LiDAR: kiểm tra box có đúng vật thể không (không có point cloud để tự động dịch box)"}
     nb, cur, best = refit_box(a, pts)
     if nb:
         shift = math.hypot(nb["translation"][0] - a["translation"][0], nb["translation"][1] - a["translation"][1])
         return {"kind": "refit", "box": nb,
-                "text": "Dich box %.1f m toi cho day diem hon: %d -> %d diem" % (shift, cur, best)}
+                "text": "Dịch box %.1f m tới chỗ dày điểm hơn: %d -> %d điểm" % (shift, cur, best)}
     if cur == 0 and best == 0:
         return {"kind": "review", "box": None,
-                "text": "Khong co diem nao quanh box (+-%.1f m): co the la box ma, can xoa hoac xac minh" % REFIT_RADIUS}
+                "text": "Không có điểm nào quanh box (±%.1f m): có thể là box ma, cần xóa hoặc xác minh" % REFIT_RADIUS}
     return {"kind": "review", "box": None,
-            "text": "It diem nhung dich box khong cai thien them: kiem tra thu cong (vat bi che / xa?)"}
+            "text": "Ít điểm nhưng dịch box không cải thiện thêm: kiểm tra thủ công (vật bị che / xa?)"}
 
 
 def build_suggestions(ctx, lid=None, medians=None):
@@ -171,14 +171,14 @@ def build_suggestions(ctx, lid=None, medians=None):
         b["size"] = list(ref)
         out[(a["token"], "TRACK_SIZE_DRIFT")] = {
             "kind": "resize", "basis": "track_lock", "box": b,
-            "text": "Khoa kich thuoc theo track: dua ve %s (m) (guideline +-5%%; bo qua neu la ngoai le mo cua / boc do)" %
+            "text": "Khóa kích thước theo track: đưa về %s (m) (guideline ±5%%; bỏ qua nếu là ngoại lệ mở cửa / bốc dỡ)" %
                     " x ".join("%.2f" % x for x in (ref[1], ref[0], ref[2]))}
     for a, _cat, _sev, jump in ctx.get("yaw_jumps", []):
         out[(a["token"], "YAW_JUMP")] = {"kind": "review", "box": None,
-                                         "text": "Yaw nhay %.0f do so voi keyframe truoc: kiem tra heading va them keyframe ve tay" % jump}
+                                         "text": "Yaw nhảy %.0f° so với keyframe trước: kiểm tra heading và thêm keyframe vẽ tay" % jump}
     for a, _cat, _sev, v, _lim in ctx.get("speed_jumps", []):
         out[(a["token"], "IMPLAUSIBLE_MOTION")] = {"kind": "review", "box": None,
-                                                    "text": "Vi tri nhay %.1f m/s: kiem tra co nham vat / nham track_id khong, them keyframe" % v}
+                                                    "text": "Vị trí nhảy %.1f m/s: kiểm tra có nhầm vật / nhầm track_id không, thêm keyframe" % v}
     for a, _cat, _sev, n_frames in ctx.get("occlusion_runs", []):
         out[(a["token"], "LONG_OCCLUSION")] = {"kind": "review", "box": None,
                                                "text": "Bi che %d frame: ket thuc track cu va tao track moi (guideline 4.2)" % n_frames}
@@ -188,7 +188,7 @@ def build_suggestions(ctx, lid=None, medians=None):
     for tok, res in ctx.get("offsets", {}).items():
         out[(tok, "BOX_OFFSET")] = {
             "kind": "refit", "box": res["box"],
-            "text": "Dich box %.1f m (giu nguyen size/yaw): %d -> %d diem LiDAR" % (res["shift"], res["cur"], res["best"])}
+            "text": "Dịch box %.1f m (giữ nguyên size/yaw): %d -> %d điểm LiDAR" % (res["shift"], res["cur"], res["best"])}
     return out
 
 

@@ -84,7 +84,7 @@ flowchart LR
         EX["Extension<br/>content script + service worker"]
         CV --- EX
     end
-    SV["Server QC local<br/>127.0.0.1:8766, có token"]
+    SV["Server QC local<br/>127.0.0.1:1836, có token"]
     CS["CVAT server<br/>localhost:8080"]
     EX -->|"đọc nhãn và point cloud<br/>(phiên đăng nhập của bạn)"| CS
     EX -->|"nhãn + point cloud"| SV

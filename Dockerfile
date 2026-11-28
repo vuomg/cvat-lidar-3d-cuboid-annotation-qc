@@ -15,5 +15,5 @@ COPY extension/lib.js ./extension/lib.js
 
 # Trong container phai nghe 0.0.0.0 de cong duoc publish; docker-compose chi publish ra 127.0.0.1 cua may host.
 # Token luu o volume /state de giu nguyen giua cac lan chay.
-EXPOSE 8766
+EXPOSE 1836
 ENTRYPOINT ["python", "scripts/run_server.py", "--host", "0.0.0.0", "--token-file", "/state/.qc_token"]

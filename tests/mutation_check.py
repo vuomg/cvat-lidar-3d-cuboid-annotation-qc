@@ -58,6 +58,15 @@ MUTATIONS = [
     ("cuboidqc/core/guideline.py", "        l, w = w, l\n", "        pass\n", "guideline: barrier hoan doi canh dai/ngan"),
     ("cuboidqc/core/guideline.py", "pad = lambda r: (r[0] * (1 - tol), r[1] * (1 + tol))", "pad = lambda r: r", "guideline: sai so cho phep +-5%/10%"),
     ("cuboidqc/core/fixes.py", "\"kind\": \"resize\", \"basis\": \"track_lock\"", "\"kind\": \"resize\", \"basis\": \"track\"", "guideline: khoa kich thuoc bi tu dong ap dung"),
+    ("cuboidqc/cvat/runner.py", "r[1] in job[\"refs\"] and r[3] not in off]", "r[1] in job[\"refs\"]]", "luat: checker da tat van hien trong ket qua"),
+    ("cuboidqc/core/rules.py", "if not out[lo] < out[hi]:", "if out[lo] > out[hi]:", "luat: nguong canh bao bang nguong loi duoc chap nhan"),
+    ("cuboidqc/core/rules.py", "if not (lo <= v <= hi):", "if not (lo <= v):", "luat: khong kiem can tren"),
+    ("cuboidqc/core/rules.py", "if isinstance(v, bool) or not isinstance(v, (int, float)):", "if not isinstance(v, (int, float)):", "luat: true duoc chap nhan nhu so"),
+    ("cuboidqc/core/rules.py", "\"off\": sorted(self.disabled), ", "", "luat: ma phien ban khong tinh checker da tat"),
+    ("cuboidqc/server/app.py", "note_tag=\" [luat %s:%s%s]\" % (self.preset_id or \"tuy-chinh\", self.ruleset.rules_id(), \"*\" if self.ruleset.modified else \"\"))", "note_tag=\"\")", "luat: ghi chu co khong kem ma phien ban luat"),
+    ("cuboidqc/cvat/runner.py", "if g and src == \"guideline\":", "if False:", "luat: sua guideline.json khong co hieu luc"),
+    ("cuboidqc/server/app.py", "            self.ruleset.rebase(pid)", "            pass", "bo luat: doi bo luat khong dat lai mac dinh va chinh sua"),
+    ("cuboidqc/server/app.py", "if p.get(\"config\"):", "if False:", "bo luat: doi bo luat khong ap config"),
 ]
 
 

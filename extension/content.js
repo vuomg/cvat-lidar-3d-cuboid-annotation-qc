@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  lastApply: false, showRules: false, rules: null, rulesErr: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+                  lastApply: false, showRules: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -30,8 +30,8 @@
 
   /** Loi ket noi / token: tra ve huong dan co nut mo Tuy chon. */
   function fixHint(err) {
-    if (/Token khong hop le/i.test(err)) return 'Token sai hoặc chưa dán. Chạy scripts/copy_token.ps1 rồi dán vào Tùy chọn.';
-    if (/Khong ket noi duoc server/i.test(err)) return 'Server QC chưa chạy: mở terminal ở thư mục repo, chạy "docker compose up -d", rồi bấm Chạy QC lại.';
+    if (/Token không hợp lệ/i.test(err)) return 'Token sai hoặc chưa dán. Chạy scripts/copy_token.ps1 rồi dán vào Tùy chọn.';
+    if (/Không kết nối được server/i.test(err)) return 'Server QC chưa chạy: mở terminal ở thư mục repo, chạy "docker compose up -d", rồi bấm Chạy QC lại.';
     return '';
   }
 
@@ -69,12 +69,12 @@
       if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
         const r = await sendBg({ type: 'qc-call', method, path, json: opts.json || null,
                                  bytesB64: opts.bytes ? L.bytesToBase64(opts.bytes) : null });
-        if (!r) throw new Error('Extension khong phan hoi (tai lai trang?)');
+        if (!r) throw new Error('Extension không phản hồi (tải lại trang?)');
         if (r.networkError) throw new Error(r.networkError);
         return { status: r.status, json: r.json };
       }
       const dev = window.__QC_DEV;
-      if (!dev) throw new Error('Khong co chrome.runtime va khong co window.__QC_DEV');
+      if (!dev) throw new Error('Không có chrome.runtime và không có window.__QC_DEV');
       const headers = { 'X-QC-Token': dev.token };
       let body;
       if (opts.bytes) body = opts.bytes;
@@ -199,6 +199,21 @@
     .foot .tx { flex: 1; font-size: 12px; color: var(--mut); line-height: 1.35; }
     .foot .tx b { color: var(--tx); }
     .rules { overflow: auto; flex: 1; padding: 4px 14px 12px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
+    .presetbox { margin: 8px 0 4px; } .presetbox select { width: 100%; margin: 4px 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+    .presetbox .d { color: #b4bbc9; font-size: 12px; }
+    .ridrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; font-size: 12.5px; }
+    .ridrow b { font-family: ui-monospace, Consolas, monospace; color: var(--acc); }
+    .rule .n.tg { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+    .rule input[type=checkbox] { accent-color: #4cc38a; width: 15px; height: 15px; margin: 0; }
+    .flds { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+    .fld { display: grid; grid-template-columns: 1fr 86px; gap: 2px 8px; align-items: center; font-size: 12px; color: #b4bbc9; }
+    .fld:has(input[type=checkbox]) { display: flex; gap: 7px; }
+    .fld input[type=number] { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; width: 86px; }
+    .fld input[type=number]:focus { outline: none; border-color: var(--acc); }
+    .fld input[disabled] { opacity: .5; }
+    .fld i { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--mut); }
+    .fld.chg span:first-child { color: var(--warn); }
+    .acts2 { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; position: sticky; bottom: -12px; padding: 8px 0 10px; background: var(--bg); border-top: 1px solid var(--line); }
     .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
     .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
     .kv span:nth-child(odd) { color: var(--mut); }
@@ -237,7 +252,8 @@
     try {
       const r = state.last.result;     // khong luu `plan` (co the rat lon); ghi can chay lai QC de co ke hoach
       sessionStorage.setItem(storeKey(), JSON.stringify({ ts: Date.now(), apply: state.lastApply,
-        result: { summary: r.summary, items: r.items, warnings: r.warnings, can_write: r.can_write, stats: r.stats } }));
+        result: { summary: r.summary, items: r.items, warnings: r.warnings, can_write: r.can_write, stats: r.stats,
+                  rules_id: r.rules_id, rules_modified: r.rules_modified, preset: r.preset } }));
     } catch (e) { /* day bo nho: bo qua, chi mat tinh nang khoi phuc */ }
   }
 
@@ -278,43 +294,144 @@
       const r = await server.call('GET', '/rules');
       if (r.status !== 200) throw new Error(r.json && r.json.error ? r.json.error : 'HTTP ' + r.status);
       state.rules = r.json;
+      initDraft();
     } catch (e) { state.rulesErr = e.message; }
     render();
   }
 
   const fmt = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v).replace(/"/g, '') : String(v));
 
+  const presetName = (id) => {
+    const p = state.rules && (state.rules.presets || []).find((x) => x.id === id);
+    return p ? p.name : (id || 'Tùy chỉnh');
+  };
+
+  /** Ban nhap cua form luat: tach khoi state.rules cho den khi bam Luu. */
+  function initDraft() {
+    const R = state.rules;
+    state.draft = R ? { values: { ...R.values }, disabled: [...R.disabled] } : null;
+    state.rulesMsg = ''; state.rulesErr = ''; state.confirmReset = false; state.pendingPreset = '';
+  }
+
+  function draftDirty() {
+    const R = state.rules, d = state.draft;
+    if (!R || !d) return false;
+    return JSON.stringify(R.values) !== JSON.stringify(d.values) ||
+      JSON.stringify([...R.disabled].sort()) !== JSON.stringify([...d.disabled].sort());
+  }
+
+  async function saveRules(body) {
+    state.rulesBusy = true; state.rulesErr = ''; state.rulesMsg = '';
+    render();
+    try {
+      const r = await server.call('PUT', '/rules', { json: body });
+      if (r.status !== 200) throw new Error(r.json && r.json.error ? r.json.error : 'HTTP ' + r.status);
+      state.rules = r.json;
+      initDraft();
+      state.rulesMsg = body.preset ? `Đã chuyển sang bộ luật "${presetName(body.preset)}". Bấm "Chạy lại QC" để áp dụng.` :
+        body.reset ? 'Đã khôi phục luật mặc định.' : 'Đã lưu luật. Bấm "Chạy lại QC" để áp dụng cho job.';
+    } catch (e) { state.rulesErr = e.message; }
+    state.rulesBusy = false;
+    render();
+  }
+
   function rulesView() {
     const R = state.rules;
-    if (state.rulesErr) {
+    if (!R && state.rulesErr) {
       const hint = fixHint(state.rulesErr);
-      return h('div', { class: 'rules' }, h('div', { class: 'status err' }, state.rulesErr),
+      return h('div', { class: 'rules' }, h('div', { class: 'status err', style: 'padding:8px 0' }, state.rulesErr),
         hint ? h('div', { class: 'hint', style: 'margin:0' }, h('span', {}, hint),
           h('button', { class: 'b sm', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')) : null);
     }
     if (!R) return h('div', { class: 'rules' }, h('div', { class: 'empty' }, h('span', { class: 'spin' }), 'Đang tải luật...'));
+    if (!state.draft) initDraft();
+    const D = state.draft;
+    const dirty = draftDirty();
     const meta = R.profile_meta || {};
     const sizes = Object.entries(R.size_ranges || {});
+    const isOff = (id) => D.disabled.includes(id);
+    const toggle = (id, on) => {
+      D.disabled = on ? D.disabled.filter((x) => x !== id) : [...D.disabled, id];
+      render();
+    };
+    const setVal = (k, v) => { D.values[k] = v; render(); };
+
+    const field = (k) => {
+      const sp = R.editable[k];
+      const cur = D.values[k];
+      const changed = cur !== sp.default;
+      if (sp.type === 'bool') {
+        return h('label', { class: 'fld' + (changed ? ' chg' : '') },
+          h('input', { type: 'checkbox', checked: !!cur, disabled: state.rulesBusy, onchange: (e) => setVal(k, e.target.checked) }),
+          h('span', {}, sp.label));
+      }
+      return h('label', { class: 'fld' + (changed ? ' chg' : '') },
+        h('span', {}, sp.label),
+        h('input', { type: 'number', value: String(cur), step: sp.type === 'int' ? '1' : 'any', min: String(sp.min), max: String(sp.max),
+                     disabled: state.rulesBusy || isOff(sp.check),
+                     onchange: (e) => { const n = Number(e.target.value); setVal(k, Number.isFinite(n) && e.target.value !== '' ? n : sp.default); } }),
+        h('i', {}, `${sp.min}–${sp.max}` + (changed ? ` · mặc định ${sp.default}` : '')));
+    };
+
+    const presets = R.presets || [];
+    const cur = presets.find((p) => p.id === R.preset);
+    const pickPreset = (id) => {
+      if (id === R.preset) return;
+      if (R.modified || dirty) { state.pendingPreset = id; render(); } else saveRules({ preset: id });
+    };
+    const presetBox = presets.length ? h('div', { class: 'presetbox' },
+      h('div', { class: 'm' }, 'Bộ luật'),
+      h('select', { disabled: state.rulesBusy, onchange: (e) => pickPreset(e.target.value) },
+        R.preset ? null : h('option', { value: '', selected: true }, 'Tùy chỉnh (khởi động bằng --profile/--config)'),
+        presets.map((p) => h('option', { value: p.id, selected: p.id === R.preset }, p.name))),
+      cur ? h('div', { class: 'd' }, cur.desc) : null,
+      state.pendingPreset ? h('div', { class: 'hint', style: 'margin:6px 0 0' },
+        h('span', {}, `Chuyển sang "${presetName(state.pendingPreset)}" sẽ bỏ các chỉnh sửa luật hiện tại.`),
+        h('button', { class: 'b sm', onclick: () => saveRules({ preset: state.pendingPreset }) }, 'Chuyển'),
+        h('button', { class: 'b sm ghost', onclick: () => { state.pendingPreset = ''; render(); } }, 'Hủy')) : null) : null;
+
     return h('div', { class: 'rules' },
-      h('h4', {}, 'Cấu hình server'),
+      presetBox,
+      h('div', { class: 'ridrow' },
+        h('span', {}, 'Mã luật ', h('b', {}, R.rules_id + (R.modified ? '*' : ''))),
+        R.modified ? h('span', { class: 'tag off' }, 'đã chỉnh so với mặc định') : h('span', { class: 'tag' }, 'mặc định')),
+      state.rulesErr ? h('div', { class: 'status err', style: 'padding:6px 0' }, state.rulesErr) : null,
+      state.rulesMsg ? h('div', { class: 'status', style: 'padding:6px 0;color:var(--ok)' }, state.rulesMsg) : null,
+
+      h('h4', {}, `Các kiểm tra (${R.checks.filter((c) => !isOff(c.id)).length}/${R.checks.length})`),
+      R.checks.map((c) => {
+        const off = isOff(c.id);
+        const fields = Object.keys(R.editable).filter((k) => R.editable[k].check === c.id);
+        return h('div', { class: 'rule' + (off || !c.enabled ? ' off' : '') },
+          h('label', { class: 'n tg' },
+            h('input', { type: 'checkbox', checked: !off, disabled: state.rulesBusy, onchange: (e) => toggle(c.id, e.target.checked) }),
+            c.name, h('i', {}, c.id),
+            !c.enabled ? h('span', { class: 'tag off' }, 'chưa chạy: cần ego pose') : null),
+          h('div', { class: 'd' }, c.rule),
+          fields.length ? h('div', { class: 'flds' }, fields.map(field)) : null);
+      }),
+
+      h('div', { class: 'acts2' },
+        h('button', { class: 'b write', disabled: !dirty || state.rulesBusy,
+                      onclick: () => saveRules({ values: D.values, disabled: D.disabled }) }, dirty ? 'Lưu luật' : 'Chưa có thay đổi'),
+        dirty ? h('button', { class: 'b ghost', disabled: state.rulesBusy, onclick: () => { initDraft(); render(); } }, 'Hoàn tác') : null,
+        R.modified ? (state.confirmReset ?
+          h('button', { class: 'b warn', disabled: state.rulesBusy, onclick: () => saveRules({ reset: true }) }, 'Chắc chắn khôi phục?') :
+          h('button', { class: 'b ghost', disabled: state.rulesBusy, onclick: () => { state.confirmReset = true; render(); } }, 'Khôi phục mặc định')) : null),
+      h('div', { class: 'm', style: 'margin-top:6px' }, 'Luật lưu trên server và dùng chung cho mọi người. Mỗi lần chạy QC ghi kèm mã luật vào ghi chú cờ.'),
+
+      h('h4', {}, 'Cấu hình cố định (sửa bằng file)'),
       h('div', { class: 'kv' },
         h('span', {}, 'Profile'), h('span', {}, R.profile || '-'),
         h('span', {}, 'Ngưỡng (config)'), h('span', {}, R.config || '-'),
+        h('span', {}, 'Bảng guideline'), h('span', {}, `${R.guideline_file} (#${R.guideline_hash})`),
         h('span', {}, 'Nguồn kích thước'), h('span', {}, R.size_source === 'guideline' ? 'Bảng guideline 4.3 ± sai số' : 'Thống kê từ dữ liệu'),
-        h('span', {}, 'Người trên xe 2 bánh'), h('span', {}, R.rider_inside_box ? 'Nằm trong box Two_wheels' : 'Là box riêng'),
         h('span', {}, 'Ego pose'), h('span', {}, R.has_ego_pose ? 'Có' : 'Không (tắt kiểm tra hướng theo vận tốc)'),
         meta.source ? [h('span', {}, 'Số điểm LiDAR kỳ vọng lấy từ'), h('span', {}, `${meta.n_boxes || '?'} box, ${meta.source}`)] : null),
-      h('h4', {}, `Các kiểm tra (${R.checks.filter((c) => c.enabled).length}/${R.checks.length} đang bật)`),
-      R.checks.map((c) => h('div', { class: 'rule' + (c.enabled ? '' : ' off') },
-        h('div', { class: 'n' }, c.name, h('i', {}, c.id),
-          h('span', { class: 'tag' + (c.enabled ? '' : ' off') }, c.enabled ? 'bật' : 'tắt: cần ego pose')),
-        h('div', { class: 'd' }, c.rule),
-        h('div', { class: 'm' }, Object.entries(c.params).map(([k, v]) => `${k}=${fmt(v)}`).join(' · ')))),
       sizes.length ? h('details', {}, h('summary', {}, `Khoảng kích thước từng class (${sizes.length})`),
         h('table', { class: 'sz' }, h('tr', {}, h('th', {}, 'Class'), h('th', {}, 'w (m)'), h('th', {}, 'l (m)'), h('th', {}, 'h (m)')),
           sizes.map(([c, d]) => h('tr', {}, h('td', {}, c.replace(/^(vehicle|human|movable_object)\./, '')),
-            (d || []).map((x) => h('td', {}, x[0].toFixed(2) + ' – ' + x[1].toFixed(2))))))) : null,
-      h('div', { class: 'm', style: 'margin-top:10px' }, 'Chỉ xem. Muốn đổi luật: sửa configs/*.json rồi chạy lại server.'));
+            (d || []).map((x) => h('td', {}, x[0].toFixed(2) + ' – ' + x[1].toFixed(2))))))) : null);
   }
 
   function render() {
@@ -354,6 +471,14 @@
       const hint = fixHint(state.err);
       if (hint) status.push(h('div', { class: 'hint' }, h('span', {}, hint),
         h('button', { class: 'b sm', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')));
+    }
+    if (r && r.rules_id) {
+      const stale = state.rules && state.rules.rules_id !== r.rules_id;
+      status.push(h('div', { class: 'status' + (stale ? '' : '') },
+        'Chạy với bộ luật ', h('b', {}, presetName(r.preset)), ' · mã ',
+        h('b', { style: 'font-family:ui-monospace,Consolas,monospace;color:var(--acc)' }, r.rules_id + (r.rules_modified ? '*' : '')),
+        r.rules_modified ? ' (đã chỉnh)' : ' (mặc định)'));
+      if (stale) status.push(h('div', { class: 'warnbox' }, 'Luật đã đổi sau lần chạy này. Bấm "Chạy lại QC" để cập nhật kết quả.'));
     }
     if (r) {
       if (state.last.restoredAt) {

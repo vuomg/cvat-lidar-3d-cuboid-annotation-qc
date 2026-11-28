@@ -4,7 +4,7 @@
 Server KHONG can dang nhap CVAT: extension doc nhan / point cloud tu CVAT bang phien dang nhap cua nguoi dung,
 gui sang day de tinh, roi tu ghi ket qua nguoc vao CVAT. Server chi tinh toan.
 
-  python -m cuboidqc.server.app --profile profile.json [--config config.json] [--meta demo_data/meta.json] [--port 8766] [--token ...]
+  python -m cuboidqc.server.app --profile profile.json [--config config.json] [--meta demo_data/meta.json] [--port 1836] [--token ...]
 
 API (tat ca tru /health can header X-QC-Token; /rules: luat dang ap dung, chi doc):
   GET  /health                      -> {ok, version, auth, coords, ...}
@@ -29,6 +29,7 @@ from cuboidqc.cvat import runner as cq
 from cuboidqc import paths
 from cuboidqc.core import guideline, pcdio as pcdio
 from cuboidqc.core import qc as qcrules
+from cuboidqc.core import rules as rulemod
 
 VERSION = "0.1"
 MAX_BODY = 96 * 1024 * 1024
@@ -71,13 +72,39 @@ class FrameCache:
 
 
 class QcService:
-    def __init__(self, profile, meta=None, coords="ego", frame_dt=0.5, cache_bytes=1 << 30):
-        self.profile = profile if isinstance(profile, dict) else _load_json(profile)
+    def __init__(self, profile, meta=None, coords="ego", frame_dt=0.5, cache_bytes=1 << 30, rules_file=None, preset=None):
+        self.profile = profile if isinstance(profile, dict) else (_load_json(profile) if profile else {})
         self.profile_name = self.config_name = ""          # chi de hien thi (main dat)
+        self.presets = rulemod.load_presets()
+        self.preset_id = ""
+        # bo luat dat ten (profile + config di cung nhau); da luu o rules_file thi uu tien lua chon cuoc truoc
+        self.ruleset = rulemod.RuleSet(rules_file, autoload=False)
+        saved = self.ruleset.peek()
+        keep = saved.get("preset") if saved.get("preset") in self.presets else None
+        pid = preset or (keep if not profile else None) or (rulemod.DEFAULT_PRESET if not profile else None)
+        if pid:
+            self._apply_preset(pid)
+        self.ruleset.rebase_silent(self.preset_id)         # mac dinh = trang thai sau khi ap bo luat
+        self.ruleset.load_overrides(saved if saved.get("preset", "") == self.preset_id else {})
         self.meta = {f["name"]: f for f in meta["frames"]} if meta else {}
         self.coords = coords
         self.frame_dt = frame_dt
         self.cache = FrameCache(cache_bytes)
+
+    def _apply_preset(self, pid):
+        """Nap profile + config cua bo luat `pid` (config day du, ghi de moi tham so)."""
+        if pid not in self.presets:
+            raise ValueError("Bộ luật không tồn tại: %s" % pid)
+        p = self.presets[pid]
+        if p.get("config"):
+            qcrules.apply_config(str(paths.CONFIGS / p["config"]))
+        self.profile = _load_json(str(paths.CONFIGS / p["profile"]))
+        self.profile_name, self.config_name, self.preset_id = p["profile"], p.get("config", ""), pid
+
+    def select_preset(self, pid):
+        with self.ruleset.lock:
+            self._apply_preset(pid)
+            self.ruleset.rebase(pid)
 
     # ---- khung thoi gian / ego pose
     def build_frames(self, names):
@@ -112,7 +139,7 @@ class QcService:
         by_name = {l["name"]: l for l in labels}
         problems = []
         if REQUIRED_LABEL not in by_name:
-            problems.append("Thieu label %s (can cho cuboid goi y)" % REQUIRED_LABEL)
+            problems.append("Thiếu label %s (cần cho cuboid gợi ý)" % REQUIRED_LABEL)
         else:
             have = {a["name"] for a in by_name[REQUIRED_LABEL].get("attributes", [])}
             miss = [a for a in SUGGEST_ATTRS if a not in have]
@@ -129,6 +156,14 @@ class QcService:
 
     # ---- chay QC
     def run(self, req):
+        with self.ruleset.lock:                                    # luat (bien toan cuc cua qc) khong doi giua chung
+            res = self._run(req)
+        res["rules_id"] = self.ruleset.rules_id()
+        res["preset"] = self.preset_id
+        res["rules_modified"] = self.ruleset.modified
+        return res
+
+    def _run(self, req):
         job = str(req["job"])
         annotations = req["annotations"]
         labels = req["labels"]
@@ -149,7 +184,8 @@ class QcService:
         result = cq.analyze_job(annotations, id2label, frames, lambda i: self.cache.get(job, i), self.profile)
         flagged = cq.summarize(result)
         apply = bool(req.get("apply"))
-        plan = cq.plan_writeback(annotations, result, label_ids, attr_ids, apply=apply, apply_policy=policy)
+        plan = cq.plan_writeback(annotations, result, label_ids, attr_ids, apply=apply, apply_policy=policy,
+                                 note_tag=" [luat %s:%s%s]" % (self.preset_id or "tuy-chinh", self.ruleset.rules_id(), "*" if self.ruleset.modified else ""))
 
         refs, sugg = result["job"]["refs"], result["sugg"]
         anns_by_tok = {a["token"]: a for a in result["job"]["anns"]}
@@ -172,10 +208,10 @@ class QcService:
 
         warnings = []
         if result["job"]["anns_global"] is None:
-            warnings.append("Khong co ego pose cho cac frame (--meta / --coords global): bo qua kiem tra HEADING_REVERSED")
+            warnings.append("Không có ego pose cho các frame (--meta / --coords global): bỏ qua kiểm tra HEADING_REVERSED")
         no_pts = [i for i in needed if self.cache.get(job, i) is None]
         if no_pts:
-            warnings.append("Thieu point cloud cua %d frame: bo qua BOX_OFFSET / LOW_LIDAR_PTS o do" % len(no_pts))
+            warnings.append("Thiếu point cloud của %d frame: bỏ qua BOX_OFFSET / LOW_LIDAR_PTS ở đó" % len(no_pts))
         problems = self.schema_problems(labels)
         warnings += problems
         return {
@@ -220,6 +256,12 @@ def describe_rules(service, profile_name="", config_name=""):
     return {
         "profile": profile_name, "config": config_name, "size_source": src, "rider_inside_box": q.RIDER_INSIDE_BOX,
         "has_ego_pose": has_pose, "coords": service.coords, "profile_meta": service.profile.get("meta", {}),
+        "rules_id": service.ruleset.rules_id(), "modified": service.ruleset.modified,
+        "preset": service.preset_id,
+        "presets": [{"id": p["id"], "name": p["name"], "desc": p.get("desc", "")} for p in service.presets.values()],
+        "values": rulemod.current_values(), "disabled": sorted(service.ruleset.disabled), "editable": service.ruleset.spec(),
+        "guideline_file": "configs/guideline.json", "guideline_hash": guideline.GUIDELINE_HASH,
+        "scope_m": guideline.SCOPE_M, "size_tol": guideline.SIZE_TOL,
         "checks": [{"id": i, "name": n, "enabled": e, "rule": r, "params": pr} for i, n, e, r, pr in checks],
         "size_ranges": {c: v.get("dims") for c, v in sorted(service.profile.get("size_ranges", {}).items())},
     }
@@ -267,7 +309,7 @@ def make_handler(service, token, allow_origins, quiet=False):
         def _guard(self, fn):
             try:
                 if not self._authorized():
-                    return self._send(401, {"error": "Token khong hop le (header X-QC-Token)"})
+                    return self._send(401, {"error": "Token không hợp lệ (header X-QC-Token)"})
                 return fn()
             except (ValueError, KeyError, TypeError, NotImplementedError) as e:
                 return self._send(400, {"error": "%s: %s" % (type(e).__name__, e)})
@@ -290,21 +332,35 @@ def make_handler(service, token, allow_origins, quiet=False):
             if url.path == "/frames":
                 job = parse_qs(url.query).get("job", [""])[0]
                 return self._guard(lambda: self._send(200, {"have": service.cache.status(job)}))
-            self._send(404, {"error": "Khong co duong dan %s" % url.path})
+            self._send(404, {"error": "Không có đường dẫn %s" % url.path})
 
         def do_PUT(self):
             url = urlparse(self.path)
             raw = self._read_body()
             if raw is None:
                 return self._send(413, {"error": "Body qua lon (toi da %d byte)" % MAX_BODY})
+            if url.path == "/rules":
+                def put_rules():
+                    req = json.loads(raw.decode("utf-8"))
+                    try:
+                        if req.get("preset") is not None:
+                            service.select_preset(req["preset"])
+                        elif req.get("reset"):
+                            service.ruleset.reset()
+                        else:
+                            service.ruleset.set(req.get("values", {}), req.get("disabled", []))
+                    except ValueError as e:                      # loi nhap lieu: tra thong bao gon cho nguoi dung
+                        return self._send(400, {"error": str(e)})
+                    self._send(200, describe_rules(service, service.profile_name, service.config_name))
+                return self._guard(put_rules)
             m = re.fullmatch(r"/frames/(\d+)", url.path)
             if not m:
-                return self._send(404, {"error": "Khong co duong dan %s" % url.path})
+                return self._send(404, {"error": "Không có đường dẫn %s" % url.path})
 
             def put():
                 job = parse_qs(url.query).get("job", [""])[0]
                 if not job or len(job) > 200:
-                    raise ValueError("Thieu / sai tham so job")
+                    raise ValueError("Thiếu / sai tham số job")
                 pts = pcdio.parse_pcd(raw)
                 service.cache.put(job, int(m.group(1)), len(raw), pts)
                 self._send(200, {"ok": True, "points": int(len(pts))})
@@ -315,7 +371,7 @@ def make_handler(service, token, allow_origins, quiet=False):
             if raw is None:
                 return self._send(413, {"error": "Body qua lon (toi da %d byte)" % MAX_BODY})
             if urlparse(self.path).path != "/qc":
-                return self._send(404, {"error": "Khong co duong dan %s" % self.path})
+                return self._send(404, {"error": "Không có đường dẫn %s" % self.path})
 
             def qc():
                 req = json.loads(raw.decode("utf-8"))
@@ -325,23 +381,25 @@ def make_handler(service, token, allow_origins, quiet=False):
     return Handler
 
 
-def serve(service, token, host="127.0.0.1", port=8766, allow_origins=(), quiet=False):
+def serve(service, token, host="127.0.0.1", port=1836, allow_origins=(), quiet=False):
     return ThreadingHTTPServer((host, port), make_handler(service, token, set(allow_origins), quiet))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--profile", default=str(paths.PROFILE), help="profile tham chieu (qcprofile.py)")
+    ap.add_argument("--preset", default=None, help="bo luat dat ten trong configs/presets (mac dinh guideline_v1); chon lai duoc trong extension")
+    ap.add_argument("--profile", default=None, help="profile tham chieu (qcprofile.py); neu co thi bo qua --preset")
     ap.add_argument("--config", help="file JSON ghi de nguong (vd configs/config_nuscenes.json); mac dinh: nguong theo guideline")
     ap.add_argument("--meta", help="meta.json (ego pose theo ten frame) de kiem tra huong, tuy chon")
     ap.add_argument("--coords", choices=["ego", "global"], default="ego",
                     help="he toa do cua nhan khi khong co --meta: ego (bo qua kiem tra huong) hoac global")
     ap.add_argument("--frame-dt", type=float, default=0.5, help="giay giua hai frame (khi khong co --meta)")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--port", type=int, default=1836)
     ap.add_argument("--token", help="token xac thuc (mac dinh: bien QC_TOKEN, neu khong co thi doc/ tao file --token-file)")
     ap.add_argument("--token-file", default=str(paths.TOKEN_FILE),
                     help="file luu token on dinh giua cac lan chay (mac dinh .qc_token o thu muc goc)")
+    ap.add_argument("--rules-file", help="file luu luat da chinh tu extension (mac dinh: rules.json canh file token)")
     ap.add_argument("--allow-origin", action="append", default=[],
                     help="CHI de thu nghiem: cho phep trang tu origin nay goi truc tiep (CORS). Extension khong can.")
     ap.add_argument("--cache-mb", type=int, default=1024)
@@ -349,13 +407,18 @@ def main():
 
     if args.config:
         qcrules.apply_config(args.config)
+    preset = None if (args.profile or args.config) else (args.preset or rulemod.DEFAULT_PRESET)
+    profile_path = args.profile or (None if preset else str(paths.PROFILE))
     token = args.token or os.environ.get("QC_TOKEN") or load_or_create_token(args.token_file)
     meta = _load_json(args.meta) if args.meta else None
-    service = QcService(_load_json(args.profile), meta, args.coords, args.frame_dt, args.cache_mb << 20)
-    service.profile_name = os.path.basename(args.profile)
-    service.config_name = os.path.basename(args.config) if args.config else "(mac dinh: guideline)"
+    rules_file = args.rules_file or os.path.join(os.path.dirname(os.path.abspath(args.token_file)), "rules.json")
+    service = QcService(profile_path, meta, args.coords, args.frame_dt, args.cache_mb << 20, rules_file, preset=preset)
+    if profile_path:
+        service.profile_name = os.path.basename(profile_path)
+        service.config_name = os.path.basename(args.config) if args.config else "(mac dinh: guideline)"
     httpd = serve(service, token, args.host, args.port, args.allow_origin)
     print("QC server: http://%s:%d   (Ctrl+C de dung)" % (args.host, httpd.server_address[1]))
+    print("Luat     : %s %s%s" % (service.preset_id or "tuy-chinh", service.ruleset.rules_id(), " (da chinh)" if service.ruleset.modified else ""))
     print("Token    : %s" % token)
     print("Dan token vao trang Tuy chon cua extension.")
     try:

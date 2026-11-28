@@ -1,0 +1,7 @@
+{
+ "id": "nuscenes",
+ "name": "nuScenes (demo / đánh giá)",
+ "desc": "Quy ước nuScenes: kích thước theo thống kê dữ liệu, người và xe 2 bánh là hai box riêng. Dùng cho demo và các số đo đã công bố trên nuScenes Mini.",
+ "profile": "profile_nuscenes.json",
+ "config": "config_nuscenes.json"
+}

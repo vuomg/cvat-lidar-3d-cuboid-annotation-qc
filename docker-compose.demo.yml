@@ -3,6 +3,6 @@
 # Can co data/demo_data/meta.json (tao bang: python -m cuboidqc.cvat.demo ...).
 services:
   qc-server:
-    command: ["--meta", "/demo/meta.json", "--profile", "/app/configs/profile_nuscenes.json", "--config", "/app/configs/config_nuscenes.json"]
+    command: ["--meta", "/demo/meta.json", "--preset", "nuscenes"]
     volumes:
       - ./data/demo_data:/demo:ro

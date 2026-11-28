@@ -139,22 +139,22 @@ test('runQc: cache day du thi khong nap lai frame nao', async () => {
   assert.equal(f.calls.filter((c) => c[0] === 'cvat.bytes').length, 0);
 });
 
-test('runQc: nap frame that bai -> loi ro rang', async () => {
+test('runQc: nap frame thất bại -> loi ro rang', async () => {
   const f = fakes({ putStatus: 400 });
-  await assert.rejects(L.runQc(f, { jobId: 1, origin: 'o' }), /Nap frame \d+ that bai/);
+  await assert.rejects(L.runQc(f, { jobId: 1, origin: 'o' }), /Nạp frame \d+ thất bại/);
 });
 
 test('runQc: server van bao thieu frame -> loi, khong tra ket qua sai', async () => {
   const f = fakes({ have: { 0: 3, 1: 3, 2: 3 }, stillMissing: true });
-  await assert.rejects(L.runQc(f, { jobId: 1, origin: 'o' }), /thieu point cloud cua frame: 1/);
+  await assert.rejects(L.runQc(f, { jobId: 1, origin: 'o' }), /thiếu point cloud của frame: 1/);
 });
 
 test('runQc: bao tien do', async () => {
   const f = fakes();
   const msgs = [];
   await L.runQc(f, { jobId: 1, origin: 'o', onProgress: (m) => msgs.push(m) });
-  assert.ok(msgs.some((m) => /Nap point cloud 3\/3/.test(m)));
-  assert.ok(msgs.some((m) => /chay QC/.test(m)));
+  assert.ok(msgs.some((m) => /Nạp point cloud 3\/3/.test(m)));
+  assert.ok(msgs.some((m) => /chạy QC/.test(m)));
 });
 
 // ---------- applyPlan ----------
@@ -173,8 +173,8 @@ test('applyPlan: dung o buoc loi va noi ro buoc nao da xong', async () => {
   const cvat = { async patchJson(path) { if (path.includes('action=update')) throw new Error('HTTP 400'); } };
   const plan = { delete: { shapes: [{ id: 1 }] }, update: { tracks: [{ id: 2 }] }, create: { shapes: [{}] } };
   await assert.rejects(L.applyPlan(cvat, 36, plan), (e) => {
-    assert.match(e.message, /buoc "update"/);
-    assert.match(e.message, /da xong: delete/);
+    assert.match(e.message, /bước "update"/);
+    assert.match(e.message, /đã xong: delete/);
     assert.deepEqual(e.done, ['delete']);
     return true;
   });

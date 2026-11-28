@@ -88,5 +88,5 @@ Các phần dưới đây phụ thuộc môi trường trình duyệt mà tôi k
 - [ ] **Chạy QC** qua service worker (không phải chế độ thử nghiệm) cho cùng kết quả như CLI.
 - [ ] **Ghi cờ & gợi ý vào job**: ghi thành công với phiên đăng nhập của bạn (kiểm tra header `X-CSRFToken` được CVAT chấp nhận); sau khi tải lại có cuboid xanh `QC_SUGGESTION`.
 - [ ] Chạy QC lần hai sau khi ghi: số cờ không đổi, không nhân đôi cuboid gợi ý.
-- [ ] Trên CVAT dùng HTTPS (ví dụ `cvat.edufun.ai`): service worker gọi được `http://127.0.0.1:8766` (không bị chặn).
+- [ ] Trên CVAT dùng HTTPS (ví dụ `cvat.edufun.ai`): service worker gọi được `http://127.0.0.1:1836` (không bị chặn).
 - [x] Bấm một lỗi trong danh sách: nhảy đúng frame và chọn đúng đối tượng (đã thử trong Chrome với 3 lỗi: #23, #46, #32).

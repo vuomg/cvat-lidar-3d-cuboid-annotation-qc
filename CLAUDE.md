@@ -4,13 +4,13 @@
 Viết test trước khi sửa lỗi. Trước khi báo xong phải chạy cả ba bộ và cả ba phải qua:
 
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 324 test Python
+python -W error::ResourceWarning -m unittest discover -s tests   # 362 test Python
 node --test extension/test/lib.test.js extension/test/syntax.test.js   # 31 test JS
-python tests/mutation_check.py                                   # 42 đột biến, test phải bắt hết
+python tests/mutation_check.py                                   # 51 đột biến, test phải bắt hết
 ```
 
 ## Setup
-Server QC chạy bằng **Docker** (`Dockerfile`, `docker-compose.yml`); xem `SETUP.md` mục 3.1. Cổng chỉ publish ra `127.0.0.1`,
+Server QC chạy bằng **Docker** (`Dockerfile`, `docker-compose.yml`); xem `SETUP.md` mục 3.1. Cổng mặc định là **1836**, chỉ publish ra `127.0.0.1`,
 không được đổi thành `0.0.0.0` ở phía host. Nếu `docker compose build` bị chặn bởi bake, dùng `docker build -t cuboid-qc-qc-server .`.
 
 ## Kiểm thử extension trên trình duyệt thật (skill `chrome-browser`)

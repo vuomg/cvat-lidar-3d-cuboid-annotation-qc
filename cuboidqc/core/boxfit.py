@@ -120,7 +120,7 @@ def run_checks(points_fn, anns, cats):
             sev = judge(res)
             if sev:
                 rows.append((sample, a["token"], cat, "BOX_OFFSET", sev,
-                             "dich ~%.1f m se chua %d diem thay vi %d (giu nguyen size/yaw)" %
+                             "dịch ~%.1f m sẽ chứa %d điểm thay vì %d (giữ nguyên size/yaw)" %
                              (res["shift"], res["best"], res["cur"])))
                 offsets[a["token"]] = res
     return rows, offsets

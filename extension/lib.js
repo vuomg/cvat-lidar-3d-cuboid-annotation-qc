@@ -103,7 +103,7 @@
     const { cvat, server } = deps;
     const say = opts.onProgress || (() => {});
     const jobId = opts.jobId;
-    say('Doc nhan va thong tin job tu CVAT...');
+    say('Đọc nhãn và thông tin job từ CVAT...');
     const [meta, ann, labelsResp] = await Promise.all([
       cvat.getJson(`/api/jobs/${jobId}/data/meta`),
       cvat.getJson(`/api/jobs/${jobId}/annotations`),
@@ -121,17 +121,17 @@
     await pool(todo, 4, async (idx) => {
       const bytes = await cvat.getBytes(`/api/jobs/${jobId}/data?type=frame&quality=original&number=${idx}`);
       const r = await server.call('PUT', `/frames/${idx}?job=${encodeURIComponent(key)}`, { bytes });
-      if (r.status !== 200) throw new Error(`Nap frame ${idx} that bai: ${r.json && r.json.error ? r.json.error : r.status}`);
+      if (r.status !== 200) throw new Error(`Nạp frame ${idx} thất bại: ${r.json && r.json.error ? r.json.error : r.status}`);
       done++;
-      say(`Nap point cloud ${done}/${todo.length}...`);
+      say(`Nạp point cloud ${done}/${todo.length}...`);
     });
 
     const body = { job: key, annotations: ann, labels, frame_names: names, apply: !!opts.apply,
                    apply_policy: opts.policy || 'conservative' };
-    say('Server dang chay QC...');
+    say('Server đang chạy QC...');
     let res = await server.call('POST', '/qc', { json: body });
     if (res.status === 200 && res.json.missing_frames && res.json.missing_frames.length) {
-      throw new Error(`Server van thieu point cloud cua frame: ${res.json.missing_frames.join(', ')}`);
+      throw new Error(`Server vẫn thiếu point cloud của frame: ${res.json.missing_frames.join(', ')}`);
     }
     if (res.status !== 200) throw new Error(`Server QC: ${res.json && res.json.error ? res.json.error : 'HTTP ' + res.status}`);
     return { result: res.json, meta, annotations: ann, labels, uploaded: todo.length };
@@ -142,11 +142,11 @@
     const steps = planSteps(plan);
     const done = [];
     for (const s of steps) {
-      if (onProgress) onProgress(`Ghi vao CVAT: ${s.action}...`);
+      if (onProgress) onProgress(`Ghi vào CVAT: ${s.action}...`);
       try {
         await cvat.patchJson(`/api/jobs/${jobId}/annotations?action=${s.action}`, s.body);
       } catch (e) {
-        const err = new Error(`Ghi vao CVAT that bai o buoc "${s.action}" (da xong: ${done.join(', ') || 'khong'}): ${e.message}`);
+        const err = new Error(`Ghi vào CVAT thất bại ở bước "${s.action}" (đã xong: ${done.join(', ') || 'không'}): ${e.message}`);
         err.done = done;
         throw err;
       }

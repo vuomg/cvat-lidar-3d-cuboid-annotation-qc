@@ -1,0 +1,140 @@
+{
+ "_doc": "Du lieu tu 3D Cuboid Annotation Guideline V1. SIZE_TABLE: class -> [[L_lo,L_hi],[W_lo,W_hi],[H_lo,H_hi]] (m) theo muc 4.3; SIZE_TOL: sai so cho phep (muc 3); SCOPE_M: pham vi gan nhan (m, muc 2); LONG_SIDE_ACROSS_HEADING: class co canh dai nam ngang huong (can xac nhan voi mentor).",
+ "SIZE_TABLE": {
+  "Car": [
+   [
+    3.8,
+    5.3
+   ],
+   [
+    1.7,
+    2.1
+   ],
+   [
+    1.4,
+    2.1
+   ]
+  ],
+  "Truck": [
+   [
+    5.2,
+    12.0
+   ],
+   [
+    1.85,
+    2.6
+   ],
+   [
+    1.8,
+    4.0
+   ]
+  ],
+  "Trailer": [
+   [
+    2.0,
+    16.0
+   ],
+   [
+    1.5,
+    2.6
+   ],
+   [
+    0.8,
+    4.1
+   ]
+  ],
+  "Bus": [
+   [
+    10.0,
+    18.5
+   ],
+   [
+    2.5,
+    2.6
+   ],
+   [
+    3.0,
+    3.5
+   ]
+  ],
+  "Construction_vehicle": [
+   [
+    4.0,
+    12.0
+   ],
+   [
+    2.0,
+    3.2
+   ],
+   [
+    2.5,
+    4.0
+   ]
+  ],
+  "Pedestrian": [
+   [
+    0.3,
+    0.9
+   ],
+   [
+    0.3,
+    0.9
+   ],
+   [
+    0.9,
+    1.95
+   ]
+  ],
+  "Two_wheels": [
+   [
+    1.6,
+    2.3
+   ],
+   [
+    0.5,
+    0.95
+   ],
+   [
+    1.0,
+    1.9
+   ]
+  ],
+  "Barrier": [
+   [
+    1.0,
+    3.0
+   ],
+   [
+    0.4,
+    0.7
+   ],
+   [
+    0.8,
+    1.1
+   ]
+  ]
+ },
+ "SIZE_TOL": {
+  "Car": 0.05,
+  "Truck": 0.05,
+  "Trailer": 0.05,
+  "Bus": 0.05,
+  "Construction_vehicle": 0.05,
+  "Pedestrian": 0.1,
+  "Two_wheels": 0.1,
+  "Barrier": 0.1
+ },
+ "SCOPE_M": {
+  "Car": 50,
+  "Truck": 50,
+  "Trailer": 50,
+  "Bus": 50,
+  "Construction_vehicle": 50,
+  "Pedestrian": 40,
+  "Two_wheels": 40,
+  "Barrier": 30
+ },
+ "LONG_SIDE_ACROSS_HEADING": [
+  "Barrier"
+ ]
+}
