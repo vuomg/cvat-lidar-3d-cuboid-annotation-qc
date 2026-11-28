@@ -8,7 +8,8 @@ DATA = ROOT / "data"                       # du lieu SINH RA khi chay (khong dua
 DOCS = ROOT / "docs"
 REPORTS = DOCS / "reports"
 
-PROFILE = CONFIGS / "profile.json"
+PROFILE = CONFIGS / "profile.json"                   # mac dinh cho du lieu cua nhom: kich thuoc theo guideline
+PROFILE_NUSCENES = CONFIGS / "profile_nuscenes.json"  # thong ke nuScenes Mini: dung cho demo / danh gia tren nuScenes
 CONFIG = CONFIGS / "config.json"
 DEMO = DATA / "demo_data"
 CALIB = DATA / "calib_data"

@@ -319,5 +319,25 @@
  "FIT_ERR_SHIFT": 1.0,
  "FIT_ERR_GAIN": 2.0,
  "FIT_COMPACT_REL": 1.0,
- "FIT_MIN_COMPACT": 0.6
+ "FIT_MIN_COMPACT": 0.6,
+ "SIZE_SOURCE": "guideline",
+ "TRACK_SIZE_TOL": 0.05,
+ "TRACK_SIZE_ERR": 0.1,
+ "YAW_JUMP_DEG": 60,
+ "YAW_JUMP_ERR_DEG": 150,
+ "SPEED_LIMIT": {
+  "vehicle.car": 45.0,
+  "vehicle.truck": 35.0,
+  "vehicle.trailer": 35.0,
+  "vehicle.bus": 30.0,
+  "vehicle.construction": 15.0,
+  "vehicle.motorcycle": 30.0,
+  "vehicle.bicycle": 15.0,
+  "human.": 10.0,
+  "movable_object.barrier": 1.0
+ },
+ "MAX_OCCLUDED_FRAMES": 6,
+ "SCOPE_MARGIN_M": 2.0,
+ "RIDER_INSIDE_BOX": true,
+ "FRAME_DT_S": 0.5
 }

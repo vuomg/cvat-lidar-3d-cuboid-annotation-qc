@@ -1,0 +1,39 @@
+# Đối chiếu tool với "3D Cuboid Annotation Guideline V1"
+
+Nguồn: `3D_Cuboid_Annotation_Guideline_V1.docx` (CVAT 3D, 8 class, chuỗi 20/40 frame cách 0,5 s). Bảng dưới đối chiếu từng hạng mục
+**reviewer kiểm** (mục 7 của guideline) với checker của tool. "Đã kiểm chứng" nghĩa là có test; **chưa có số liệu nào đo trên nhãn thật
+của nhóm**, nên đây là độ phủ luật chứ không phải độ chính xác.
+
+| Hạng mục reviewer (mục 7) | Luật trong guideline | Checker | Trạng thái |
+|---|---|---|---|
+| Taxonomy & Completeness | Đúng 8 class, đúng tên | Adapter chỉ nhận 8 label của guideline, label khác (trừ `QC_SUGGESTION`) bị bỏ qua | Một phần: không cảnh báo label lạ |
+| | Không bỏ sót object trong phạm vi (Vehicle ≤50 m, Pedestrian/Two_wheels ≤40 m, Barrier ≤30 m) | `OUT_OF_SCOPE` chỉ bắt **ngược lại** (box nằm ngoài phạm vi, lẽ ra phải Outside). **Box bị bỏ sót thì tool không biết** | Không phủ (box thiếu) |
+| Cuboid Accuracy | Bao trọn điểm LiDAR, không quá rộng | `BOX_OFFSET`, `LOW_LIDAR_PTS` | Có, precision thấp (cần người duyệt) |
+| | Đáy box chạm đường, không lơ lửng / chìm | — | **Chưa làm** |
+| | Khớp Top / Side / Front, sai số ±5% (Vehicle), ±10% (Pedestrian, Two_wheels, Barrier) | Sai số này chỉ dùng làm biên của `BAD_SIZE`; không đo được lệch so với box "đúng" khi không có GT | Một phần |
+| Heading & Yaw | Mũi tên đỏ chỉ đầu xe / hướng chuyển động; không ngược 180° | `HEADING_REVERSED` (cần ego pose, xe chạy ≥1,5 m/s) | Có |
+| | Yaw đổi mượt, không nhảy giữa các keyframe | `YAW_JUMP` (≥60° cảnh báo, ≥150° lỗi; kiểm được cả xe đứng yên) | Mới, ngưỡng 60°/150° là của tool |
+| Size Consistency | L, W, H giữ nguyên trong track, ±5% mỗi chiều, so với keyframe dày điểm nhất | `TRACK_SIZE_DRIFT` (lệch >10% là ERROR); nếu keyframe dày điểm lệch so với đa số thì báo chính nó | Mới. Ngoại lệ (mở cửa, bốc dỡ hàng...) tool không nhận ra, người quyết |
+| | Kích thước nằm trong bảng tham chiếu 4.3 | `BAD_SIZE` dùng bảng này (hợp các dòng cùng class, cộng sai số) | Mới |
+| Track ID & Nội suy | Che ≤6 keyframe giữ ID; >6 thì kết thúc track, tạo track mới | `LONG_OCCLUSION` (chỉ chạy khi có thuộc tính `occluded`) | Mới |
+| | Nội suy không lệch khỏi điểm; quỹ đạo hợp lý theo vận tốc 0,5 s | `IMPLAUSIBLE_MOTION` (ngưỡng vận tốc theo class, của tool); `BOX_OFFSET` cho phần lệch điểm | Mới / có |
+| | Không tái sử dụng track_id | — | **Chưa làm** |
+| Consistency | Các annotator thống nhất | Không thuộc phạm vi tool (cần đồng thuận giữa người) | Không phủ |
+| Escalation | Case chưa có luật đưa mentor | Không thuộc phạm vi tool | Không phủ |
+
+Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_wheels`: `OVERLAP` coi cặp `Pedestrian` chồng `Two_wheels` là lỗi
+(đặt `RIDER_INSIDE_BOX = false` để quay lại quy ước nuScenes, nơi xe và người là hai box).
+
+## Quy ước đã suy ra (cần mentor hoặc dữ liệu CVAT thật xác nhận)
+1. **Barrier:** guideline ghi "hướng của Barrier lấy theo bề ngang". Tôi hiểu là yaw chạy theo cạnh **ngắn**, nên cạnh dài (Length 1,0–3,0 trong bảng)
+   là chiều ngang hướng (`w` của tool, `sy` của CVAT). Khớp nuScenes (barrier `w`≈2,07 m, `l`≈0,64 m). Nếu nhóm vẽ ngược, mọi barrier sẽ bị cờ `BAD_SIZE`.
+2. **Mũi tên đỏ = +x của cuboid CVAT:** vẫn là giả định (xem `CVAT_CALIBRATION.md`).
+3. **Bus:** gộp buýt thường và buýt nối toa thành một khoảng (L 10,0–18,5 m), vì guideline chỉ có một class `Bus`.
+4. **Bảng 4.3 là khoảng tham chiếu**, tool dùng nó làm khoảng chấp nhận (cộng ±5%/±10%). Xe hợp lệ nhưng ngoài bảng sẽ bị cờ; người quyết định.
+
+## Ảnh hưởng của việc chuyển sang bảng guideline
+- Kích thước nuScenes **không theo** bảng này (ví dụ buýt rộng ~2,9 m so với 2,5–2,6 m, box của nuScenes rộng hơn vật thật). Trên nuScenes Mini, `BAD_SIZE`
+  tăng từ 693 lên 2598 dòng. Số này **không** nói nhãn nuScenes sai, chỉ nói nhãn nuScenes khác quy ước guideline.
+- `OUT_OF_SCOPE` cờ 4133 box nuScenes vì nuScenes gán nhãn xa hơn phạm vi guideline; `LONG_OCCLUSION` cờ 7 track trên demo.
+- Vì vậy: `configs/profile.json` và `configs/config.json` (mặc định) là **theo guideline**, dùng cho dữ liệu của nhóm. Demo và đánh giá trên nuScenes dùng
+  `configs/profile_nuscenes.json` và `configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box) để tái lập các số đã đo.

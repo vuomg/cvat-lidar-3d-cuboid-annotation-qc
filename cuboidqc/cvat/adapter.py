@@ -131,7 +131,7 @@ def load_job(annotations, labels, frames=None, convention=None):
              "instance_token": ("track%s" % tid) if kind == "track" else token,
              "translation": t, "size": list(size), "rotation": quat_from_yaw(yaw),
              "num_lidar_pts": None, "visibility_token": "occ" if s.get("occluded") else "ok",
-             "prev": "", "next": ""}
+             "occluded": bool(s.get("occluded")), "frame": frame, "prev": "", "next": ""}
         anns.append(a)
         cats.append(canon)
         refs[token] = {"kind": kind, "track_id": tid, "shape_id": sid, "frame": frame,

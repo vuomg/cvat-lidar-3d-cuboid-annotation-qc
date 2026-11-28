@@ -48,6 +48,16 @@ MUTATIONS = [
     ("cuboidqc/cvat/runner.py", "if qc.angle_diff(qc.yaw_of(orig[\"rotation\"]), qc.yaw_of(a[\"rotation\"])) > math.pi / 2:\n                    continue                       # IoU hinh hoc khong thay loi lat 180 do",
      "if False:\n                    continue", "box lat 180 do khong duoc tinh la da sua"),
     ("cuboidqc/core/fixes.py", "if abs(diff_deg - 180) <= 30:", "if abs(diff_deg - 180) <= -1:", "goi y lat 180"),
+    # --- luat theo guideline ---
+    ("cuboidqc/core/qc.py", "return [i for i in range(1, n) if bad(i) and not (i >= 2 and spike(i - 1))]", "return [i for i in range(1, n) if bad(i)]", "guideline: mui nhon bi bao hai lan"),
+    ("cuboidqc/core/qc.py", "if round(span) > MAX_OCCLUDED_FRAMES:", "if round(span) >= MAX_OCCLUDED_FRAMES:", "guideline: bien che > 6 frame"),
+    ("cuboidqc/core/qc.py", "if d > limit + SCOPE_MARGIN_M:", "if d > limit:", "guideline: sai so pham vi"),
+    ("cuboidqc/core/qc.py", "if by_points and len(deviants) > len(items) / 2:", "if False:", "guideline: keyframe tham chieu lech so voi da so"),
+    ("cuboidqc/core/qc.py", "if SIZE_SOURCE == \"guideline\" and guideline.size_range_wlh(cat):", "if False:", "guideline: khong dung bang kich thuoc"),
+    ("cuboidqc/core/qc.py", "if RIDER_INSIDE_BOX and (g1, g2) in RIDER_PAIRS:\n            continue", "if False:\n            continue", "guideline: nguoi ngoi tren xe van duoc coi la cap hop le"),
+    ("cuboidqc/core/guideline.py", "        l, w = w, l\n", "        pass\n", "guideline: barrier hoan doi canh dai/ngan"),
+    ("cuboidqc/core/guideline.py", "pad = lambda r: (r[0] * (1 - tol), r[1] * (1 + tol))", "pad = lambda r: r", "guideline: sai so cho phep +-5%/10%"),
+    ("cuboidqc/core/fixes.py", "\"kind\": \"resize\", \"basis\": \"track_lock\"", "\"kind\": \"resize\", \"basis\": \"track\"", "guideline: khoa kich thuoc bi tu dong ap dung"),
 ]
 
 

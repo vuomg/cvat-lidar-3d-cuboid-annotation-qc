@@ -69,7 +69,7 @@ def simulate(demo_dir, profile, policy):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--demo", nargs="+", default=[str(paths.DEMO)], help="mot hoac nhieu thu muc demo (nhieu scene)")
-    ap.add_argument("--profile", default=str(paths.PROFILE))
+    ap.add_argument("--profile", default=str(paths.PROFILE_NUSCENES))
     args = ap.parse_args()
     print("| Scene | Chinh sach apply | Cuboid bi co (truoc -> sau) | Da ap dung | Loi chen da sua | Loi chen bo sot | "
           "Box nhan dung bi doi | IoU TB cua box bi doi voi nhan goc |")

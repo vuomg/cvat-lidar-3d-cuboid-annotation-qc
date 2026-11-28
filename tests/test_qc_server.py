@@ -302,7 +302,7 @@ class TestDemoThroughServer(unittest.TestCase):
         ann = cs.build_payload(neutral, label_ids)
         for i, t in enumerate(ann["tracks"]):
             t["id"] = i + 1
-        svc = qs.QcService(_load(os.path.join(ROOT, "configs", "profile.json")), meta)
+        svc = qs.QcService(_load(os.path.join(ROOT, "configs", "profile_nuscenes.json")), meta)
         httpd = qs.serve(svc, TOKEN, port=0, quiet=True)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
@@ -318,14 +318,16 @@ class TestDemoThroughServer(unittest.TestCase):
             httpd.server_close()
         self.assertEqual(code, 200)
         self.assertEqual(body["summary"]["cuboids"], 1142)
-        self.assertEqual(body["summary"]["flagged"], 27)
+        # 27 co goc + 8 co theo guideline (7 LONG_OCCLUSION: track nuScenes bi che > 6 frame; 1 YAW_JUMP o t32:17)
+        self.assertEqual(body["summary"]["flagged"], 35)
         self.assertEqual(body["warnings"], [])                       # co ego pose, du label, du point cloud
         # so voi cach tinh truc tiep
         res = cq.analyze_job(ann, {v: k for k, v in label_ids.items()}, meta["frames"],
                              cq.load_frames_points(demo, meta["frames"]), svc.profile)
         self.assertEqual(sorted(it["token"] for it in body["items"]), sorted(cq.summarize(res)))
         issues = {i for it in body["items"] for i in it["issues"]}
-        self.assertEqual(issues, {"BAD_SIZE", "BOX_OFFSET", "HEADING_REVERSED", "LOW_LIDAR_PTS", "OVERLAP"})
+        self.assertEqual(issues, {"BAD_SIZE", "BOX_OFFSET", "HEADING_REVERSED", "LOW_LIDAR_PTS", "OVERLAP",
+                                  "TRACK_SIZE_DRIFT", "YAW_JUMP", "LONG_OCCLUSION"})
         self.assertEqual(body["stats"]["suggestions"], 15)
 
 

@@ -39,9 +39,9 @@ try {
         switch ($s) {
             'setup'  { $a = @('-m', 'cuboidqc.cvat.setup'); if ($Recreate) { $a += '--recreate' }; python @a 2>&1 | Tee-Object -FilePath $log }
             'calib'  { python -m cuboidqc.cvat.calibrate 2>&1 | Tee-Object -FilePath $log }
-            'dryrun' { python -m cuboidqc.cvat.runner --dry-run 2>&1 | Tee-Object -FilePath $log }
-            'qc'     { python -m cuboidqc.cvat.runner 2>&1 | Tee-Object -FilePath $log }
-            'apply'  { python -m cuboidqc.cvat.runner --apply 2>&1 | Tee-Object -FilePath $log }
+            'dryrun' { python -m cuboidqc.cvat.runner --dry-run --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
+            'qc'     { python -m cuboidqc.cvat.runner --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
+            'apply'  { python -m cuboidqc.cvat.runner --apply --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
         }
     }
 }

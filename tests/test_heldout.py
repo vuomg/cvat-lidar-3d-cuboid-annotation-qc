@@ -10,6 +10,17 @@ from cuboidqc.core import qc as qc  # noqa: E402
 from cuboidqc.evaluation import heldout as ho  # noqa: E402
 
 
+# Cac test trong file nay kiem luat theo QUY UOC nuScenes / thong ke tu du lieu; guideline (mac dinh moi) duoc test o test_guideline.py
+def setUpModule():
+    global _OLD
+    _OLD = (qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX)
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = "data", False
+
+
+def tearDownModule():
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = _OLD
+
+
 def make(n, scene, length, prefix, pts=100, dist=5.0, cat="vehicle.car"):
     """n box cung class, chieu dai `length`, w/h co dinh; day du thong tin cho check_lidar."""
     out = []

@@ -110,7 +110,7 @@ Cần nuScenes Mini (tải từ trang nuScenes, giải nén, xem điều khoản
 ```powershell
 # thống kê tham chiếu (đã có sẵn configs\profile.json; chỉ cần chạy lại nếu muốn tính lại)
 python -m cuboidqc.core.qcprofile --dataroot <nuScenes> --out configs\profile.json
-# dựng dữ liệu demo: 41 frame .pcd + nhãn + 9 lỗi chèn có sổ ghi
+# dựng dữ liệu demo: 41 frame .pcd + nhãn + 9 lỗi chèn có sổ ghi (demo.ps1 dùng configs\profile_nuscenes.json: kích thước theo thống kê nuScenes)
 python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-0553
 # lưu đăng nhập CVAT (mã hóa bằng Windows DPAPI, một lần; bỏ qua thì script sẽ hỏi mỗi lần)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\save_login.ps1

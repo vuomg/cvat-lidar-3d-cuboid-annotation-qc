@@ -17,6 +17,17 @@ from cuboidqc.core import fixes as fixes  # noqa: E402
 from cuboidqc.core import lidar as lidar  # noqa: E402
 
 
+# Cac test trong file nay kiem luat theo QUY UOC nuScenes / thong ke tu du lieu; guideline (mac dinh moi) duoc test o test_guideline.py
+def setUpModule():
+    global _OLD
+    _OLD = (qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX)
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = "data", False
+
+
+def tearDownModule():
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = _OLD
+
+
 def quat(yaw):
     return [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
 

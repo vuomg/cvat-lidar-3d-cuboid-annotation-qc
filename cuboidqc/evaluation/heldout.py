@@ -180,6 +180,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=str(paths.REPORTS / "heldout_report.md"))
     args = ap.parse_args()
+    qc.SIZE_SOURCE = "data"     # held-out chi co y nghia voi khoang kich thuoc TINH TU DU LIEU; bang guideline khong phu thuoc du lieu
     text = render(cross_validate(load_nuscenes(args.dataroot, args.version), args.k, args.seed))
     with open(paths.ensure_parent(args.out), "w", encoding="utf-8") as f:
         f.write(text)

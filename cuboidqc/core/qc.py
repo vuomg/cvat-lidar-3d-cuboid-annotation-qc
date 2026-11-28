@@ -20,6 +20,7 @@ import math
 import os
 from collections import Counter, defaultdict
 from cuboidqc import paths
+from cuboidqc.core import guideline
 
 # ---- Cau hinh mac dinh (v0.3 se chuyen sang YAML) --------------------------
 # Nguong diem LiDAR toi thieu theo nhom class (tien to ten category nuScenes).
@@ -95,6 +96,20 @@ MIN_TRACKS_FOR_STATS = 30  # ... VA >= n vat the (track) khac nhau: box cung tra
 PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
+# --- Theo 3D Cuboid Annotation Guideline V1 (xem core/guideline.py) ---
+SIZE_SOURCE = "guideline"      # "guideline": khoang kich thuoc lay tu bang guideline 4.3 (+ sai so); "data": thong ke nuScenes
+TRACK_SIZE_TOL = 0.05          # khoa kich thuoc trong track: lech toi da +-5% moi chieu (guideline 4.1)
+TRACK_SIZE_ERR = 0.10          # lech > 10% => ERROR (heuristic cua tool, guideline khong neu)
+YAW_JUMP_DEG = 60              # yaw nhay >= 60 do giua hai keyframe lien tiep => co (heuristic: guideline chi neu 'doi muot')
+YAW_JUMP_ERR_DEG = 150         # nhay >= 150 do (gan nhu lat nguoc) => ERROR
+SPEED_LIMIT = {"vehicle.car": 45.0, "vehicle.truck": 35.0, "vehicle.trailer": 35.0, "vehicle.bus": 30.0,
+               "vehicle.construction": 15.0, "vehicle.motorcycle": 30.0, "vehicle.bicycle": 15.0,
+               "human.": 10.0, "movable_object.barrier": 1.0}   # m/s, heuristic: vuot => quy dao khong hop ly
+MAX_OCCLUDED_FRAMES = 6        # che > 6 keyframe phai ket thuc track (guideline 4.2)
+SCOPE_MARGIN_M = 2.0           # sai so khi so voi pham vi 50/40/30 m
+RIDER_INSIDE_BOX = True        # guideline: nguoi ngoi tren xe nam TRONG box Two_wheels (nuScenes tach rieng -> dat False)
+FRAME_DT_S = 0.5               # giay giua hai frame
+RIDER_PAIRS = (("vehicle.bicycle", "human."), ("vehicle.motorcycle", "human."))
 # ---------------------------------------------------------------------------
 
 
@@ -209,6 +224,9 @@ def build_size_ranges(rows):
         tracks[cat].add(row[4] if len(row) > 4 else ("#row", i))
     ranges = {}
     for cat, vals in by_cat.items():
+        if SIZE_SOURCE == "guideline" and guideline.size_range_wlh(cat):
+            ranges[cat] = (guideline.size_range_wlh(cat), "guideline")
+            continue
         if len(vals) >= MIN_SAMPLES_FOR_STATS and len(tracks[cat]) >= MIN_TRACKS_FOR_STATS:
             dims = []
             for i in range(3):
@@ -312,8 +330,15 @@ def overlap_3d(a, b, ca=None, cb=None):
     return inter / union if union > 0 else 0.0, inter / min(va, vb)
 
 
+def is_rider_pair(c1, c2):
+    return any((c1.startswith(g1) and c2.startswith(g2)) or (c1.startswith(g2) and c2.startswith(g1))
+               for g1, g2 in RIDER_PAIRS)
+
+
 def pair_allowed(c1, c2):
     for g1, g2 in ALLOWED_OVERLAP:
+        if RIDER_INSIDE_BOX and (g1, g2) in RIDER_PAIRS:
+            continue
         if (c1.startswith(g1) and c2.startswith(g2)) or (c1.startswith(g2) and c2.startswith(g1)):
             return True
     return False
@@ -346,6 +371,166 @@ def check_overlap(anns, cats):
                     continue
                 sev = "ERROR" if (iou >= OVERLAP_ERR_IOU or cont >= OVERLAP_ERR_CONTAIN) else "WARNING"
                 res.append((a, b, ca, cb, sev, iou, cont))
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Luat tu 3D Cuboid Annotation Guideline V1 (xem core/guideline.py)
+# ---------------------------------------------------------------------------
+def _time_s(a, sample_ts):
+    """Thoi diem (giay) cua annotation: tu timestamp cua sample, neu khong co thi tu chi so frame * 0.5 s."""
+    t = sample_ts.get(a.get("sample_token"))
+    if t is not None:
+        return t / 1e6
+    f = a.get("frame")
+    return None if f is None else f * FRAME_DT_S
+
+
+def _track_sequences(anns, cats, sample_ts, need=lambda a: True):
+    """[[(t, ann, cat)]] moi track sap theo thoi gian; bo annotation khong co instance / thoi gian."""
+    groups = defaultdict(list)
+    for a, c in zip(anns, cats):
+        k = a.get("instance_token")
+        t = _time_s(a, sample_ts)
+        if k is None or t is None or not need(a):
+            continue
+        groups[k].append((t, a, c))
+    return [sorted(v, key=lambda x: x[0]) for v in groups.values()]
+
+
+def _break_indices(n, bad, bad2):
+    """Vi tri i bi coi la 'nhay' giua i-1 va i. bad(i): cap (i-1, i) vi pham; bad2(i): cap (i-1, i+1) vi pham.
+    Neu i la mui nhon (di roi quay lai) chi bao i, khong bao them box ke sau."""
+    def spike(j):
+        return 0 < j < n - 1 and bad(j) and bad(j + 1) and not bad2(j)
+    return [i for i in range(1, n) if bad(i) and not (i >= 2 and spike(i - 1))]
+
+
+def check_track_size(anns, cats):
+    """Khoa kich thuoc theo track (guideline 4.1): moi chieu lech toi da +-5% so voi keyframe day diem nhat.
+    Tra list (ann, cat, severity, detail, kich_thuoc_tham_chieu). Annotation khong co instance thi bo qua."""
+    groups = defaultdict(list)
+    for a, c in zip(anns, cats):
+        if a.get("instance_token") is not None and "size" in a:
+            groups[a["instance_token"]].append((a, c))
+    res = []
+    for items in groups.values():
+        if len(items) < 2:
+            continue
+        pts = [(a.get("num_lidar_pts") or 0) for a, _ in items]
+        by_points = max(pts) > 0
+        if by_points:
+            ref_i = max(range(len(items)), key=lambda i: (pts[i], -i))
+            ref = list(items[ref_i][0]["size"])
+        else:
+            ref_i = None
+            ref = [percentile(sorted(a["size"][d] for a, _ in items), 50) for d in range(3)]
+
+        def dev(size, r):
+            return max(abs(size[d] - r[d]) / r[d] for d in range(3) if r[d] > 0)
+        deviants = [i for i, (a, _) in enumerate(items) if i != ref_i and dev(a["size"], ref) > TRACK_SIZE_TOL]
+        if by_points and len(deviants) > len(items) / 2:        # keyframe tham chieu la box lech so voi da so
+            others = [a["size"] for i, (a, _) in enumerate(items) if i != ref_i]
+            med = [percentile(sorted(s[d] for s in others), 50) for d in range(3)]
+            d_ref = dev(items[ref_i][0]["size"], med)
+            if d_ref > TRACK_SIZE_TOL:
+                a, c = items[ref_i]
+                res.append((a, c, "ERROR" if d_ref > TRACK_SIZE_ERR else "WARNING",
+                            "kich thuoc lech %.0f%% so voi da so cac keyframe khac cua track (nghi keyframe day diem nhat "
+                            "bi sai; guideline khoa +-%.0f%%)" % (100 * d_ref, 100 * TRACK_SIZE_TOL), med))
+            continue
+        for i in deviants:
+            a, c = items[i]
+            d = dev(a["size"], ref)
+            res.append((a, c, "ERROR" if d > TRACK_SIZE_ERR else "WARNING",
+                        "kich thuoc lech %.0f%% so voi %s cua track (guideline khoa +-%.0f%%; ngoai le: mo cua, boc do hang, "
+                        "nguoi cui/ngoi, ghep/thao ro-moc)" %
+                        (100 * d, "keyframe day diem nhat" if by_points else "trung vi", 100 * TRACK_SIZE_TOL), ref))
+    return res
+
+
+def check_yaw_jumps(anns, cats, sample_ts):
+    """Yaw phai doi muot giua cac keyframe lien tiep, khong nhay (guideline muc 7). Chi xe (vehicle.*).
+    Khong can van toc nen kiem duoc ca xe dung yen. Tra list (ann, cat, severity, goc_nhay_do)."""
+    thr = math.radians(YAW_JUMP_DEG)
+    res = []
+    for seq in _track_sequences(anns, cats, sample_ts, need=lambda a: "rotation" in a):
+        seq = [(t, a, c) for t, a, c in seq if c.startswith("vehicle.")]
+        n = len(seq)
+        yaw = [yaw_of(a["rotation"]) for _t, a, _c in seq]
+        bad = lambda i: angle_diff(yaw[i], yaw[i - 1]) >= thr                    # noqa: E731
+        bad2 = lambda j: angle_diff(yaw[j - 1], yaw[j + 1]) >= thr               # noqa: E731
+        for i in _break_indices(n, bad, bad2):
+            jump = math.degrees(angle_diff(yaw[i], yaw[i - 1]))
+            res.append((seq[i][1], seq[i][2], "ERROR" if jump >= YAW_JUMP_ERR_DEG else "WARNING", jump))
+    return res
+
+
+def _speed_limit(cat):
+    best = None
+    for prefix, v in SPEED_LIMIT.items():
+        if cat.startswith(prefix) and (best is None or len(prefix) > len(best[0])):
+            best = (prefix, v)
+    return best[1] if best else None
+
+
+def check_speed(anns, cats, sample_ts):
+    """Quy dao hop ly (guideline 4.1): van toc giua hai keyframe khong vuot muc hop ly cua class (rao chan gan nhu
+    dung yen). Can toa do global + timestamp. Tra list (ann, cat, severity, toc_do, gioi_han)."""
+    res = []
+    for seq in _track_sequences(anns, cats, sample_ts, need=lambda a: "translation" in a):
+        limit = _speed_limit(seq[0][2])
+        if limit is None:
+            continue
+        n = len(seq)
+
+        def speed(i, j, seq=seq):
+            dt = seq[j][0] - seq[i][0]
+            if dt <= 0:
+                return float("inf")
+            p, q = seq[i][1]["translation"], seq[j][1]["translation"]
+            return math.hypot(q[0] - p[0], q[1] - p[1]) / dt
+        bad = lambda i: speed(i - 1, i) > limit                                 # noqa: E731
+        bad2 = lambda j: speed(j - 1, j + 1) > limit                            # noqa: E731
+        for i in _break_indices(n, bad, bad2):
+            v = speed(i - 1, i)
+            res.append((seq[i][1], seq[i][2], "ERROR" if v > 2 * limit else "WARNING", v, limit))
+    return res
+
+
+def check_occlusion_runs(anns, cats, sample_ts):
+    """Bi che qua 6 frame lien tiep van giu cung track (guideline 4.2): phai ket thuc track va tao track moi.
+    Chi chay khi annotation co thuoc tinh 'occluded'. Tra list (ann dau doan che, cat, severity, so_frame)."""
+    res = []
+    for seq in _track_sequences(anns, cats, sample_ts, need=lambda a: a.get("occluded") is not None):
+        n = len(seq)
+        i = 0
+        while i < n:
+            if not seq[i][1]["occluded"]:
+                i += 1
+                continue
+            j = i
+            while j < n and seq[j][1]["occluded"]:
+                j += 1
+            span = (seq[j][0] - seq[i][0]) / FRAME_DT_S if j < n else (seq[n - 1][0] - seq[i][0]) / FRAME_DT_S + 1
+            if round(span) > MAX_OCCLUDED_FRAMES:
+                res.append((seq[i][1], seq[i][2], "WARNING", round(span)))
+            i = j
+    return res
+
+
+def check_scope(anns, cats, dist):
+    """Box nam ngoai pham vi gan nhan cua class (guideline muc 2): vat roi pham vi phai chuyen Outside.
+    Tra list (ann, cat, severity, khoang_cach, gioi_han)."""
+    res = []
+    for a, c in zip(anns, cats):
+        cls = guideline.class_of(c)
+        d = dist.get(a.get("token"))
+        if cls is None or d is None:
+            continue
+        limit = guideline.SCOPE_M[cls]
+        if d > limit + SCOPE_MARGIN_M:
+            res.append((a, c, "WARNING", d, limit))
     return res
 
 
@@ -417,15 +602,40 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     overlaps = check_overlap(anns, cats)
     for a, b, ca, cb, sev, iou, cont in overlaps:
         for x, y, cx in ((a, b, ca), (b, a, cb)):
+            note = ("; theo guideline nguoi ngoi tren xe phai nam TRONG box Two_wheels, khong gan Pedestrian rieng"
+                    if RIDER_INSIDE_BOX and is_rider_pair(ca, cb) else "")
             rows.append((x["sample_token"], x["token"], cx, "OVERLAP", sev,
-                         "IoU3D=%.2f, chua=%.0f%% voi %s (%s)" % (iou, 100 * cont, y["token"][:8],
-                                                                  cb if x is a else ca)))
+                         "IoU3D=%.2f, chua=%.0f%% voi %s (%s)%s" % (iou, 100 * cont, y["token"][:8],
+                                                                    cb if x is a else ca, note)))
 
     # --- Huong nguoc chieu di chuyen ---
     headings = check_heading(anns_motion or anns, cats, sample_ts)
     for a, cat, sev, diff, speed, _vel_yaw in headings:
         rows.append((a["sample_token"], a["token"], cat, "HEADING_REVERSED", sev,
                      "yaw lech %.0f do so voi van toc, toc do %.1f m/s" % (diff, speed)))
+
+    # --- Theo guideline: khoa kich thuoc track, yaw muot, quy dao, che > 6 frame, pham vi ---
+    motion = anns_motion or anns
+    size_drifts = check_track_size(anns, cats)
+    for a, cat, sev, detail, _ref in size_drifts:
+        rows.append((a["sample_token"], a["token"], cat, "TRACK_SIZE_DRIFT", sev, detail))
+    yaw_jumps = check_yaw_jumps(motion, cats, sample_ts)
+    for a, cat, sev, jump in yaw_jumps:
+        rows.append((a["sample_token"], a["token"], cat, "YAW_JUMP", sev,
+                     "yaw nhay %.0f do so voi keyframe truoc (guideline: yaw doi muot)" % jump))
+    speed_jumps = check_speed(motion, cats, sample_ts)
+    for a, cat, sev, v, limit in speed_jumps:
+        rows.append((a["sample_token"], a["token"], cat, "IMPLAUSIBLE_MOTION", sev,
+                     "vi tri nhay so voi keyframe truoc: %.1f m/s (> %.1f m/s hop ly cho class nay)" % (v, limit)))
+    occlusion_runs = check_occlusion_runs(anns, cats, sample_ts)
+    for a, cat, sev, n_frames in occlusion_runs:
+        rows.append((a["sample_token"], a["token"], cat, "LONG_OCCLUSION", sev,
+                     "bi che %d frame lien tiep (> %d): guideline yeu cau ket thuc track va tao track moi" %
+                     (n_frames, MAX_OCCLUDED_FRAMES)))
+    scopes = check_scope(anns, cats, dist)
+    for a, cat, sev, d, limit in scopes:
+        rows.append((a["sample_token"], a["token"], cat, "OUT_OF_SCOPE", sev,
+                     "cach xe %.0f m, ngoai pham vi gan nhan %d m cua class (guideline: chuyen Outside)" % (d, limit)))
 
     # --- Box lech khoi vat the (dung point cloud that) ---
     offsets = {}
@@ -435,7 +645,8 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
         rows += fit_rows
 
     ctx = dict(anns=anns, cats=cats, ranges=ranges, expect=expect, overlaps=overlaps, headings=headings,
-               dist=dist, vis=vis, offsets=offsets)
+               dist=dist, vis=vis, offsets=offsets, size_drifts=size_drifts, yaw_jumps=yaw_jumps,
+               speed_jumps=speed_jumps, occlusion_runs=occlusion_runs, scopes=scopes)
     return rows, ctx
 
 
@@ -506,6 +717,8 @@ CONFIG_KEYS = [
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
+    "SIZE_SOURCE", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
+    "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]
 
 

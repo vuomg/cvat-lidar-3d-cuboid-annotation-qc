@@ -166,6 +166,25 @@ def build_suggestions(ctx, lid=None, medians=None):
     for a, b, ca, cb, _sev, iou, cont in ctx["overlaps"]:
         out[(a["token"], "OVERLAP")] = fix_overlap(a, b, ca, cb, iou, cont)
         out[(b["token"], "OVERLAP")] = fix_overlap(b, a, cb, ca, iou, cont)
+    for a, _cat, _sev, _detail, ref in ctx.get("size_drifts", []):
+        b = box_of(a)
+        b["size"] = list(ref)
+        out[(a["token"], "TRACK_SIZE_DRIFT")] = {
+            "kind": "resize", "basis": "track_lock", "box": b,
+            "text": "Khoa kich thuoc theo track: dua ve %s (m) (guideline +-5%%; bo qua neu la ngoai le mo cua / boc do)" %
+                    " x ".join("%.2f" % x for x in (ref[1], ref[0], ref[2]))}
+    for a, _cat, _sev, jump in ctx.get("yaw_jumps", []):
+        out[(a["token"], "YAW_JUMP")] = {"kind": "review", "box": None,
+                                         "text": "Yaw nhay %.0f do so voi keyframe truoc: kiem tra heading va them keyframe ve tay" % jump}
+    for a, _cat, _sev, v, _lim in ctx.get("speed_jumps", []):
+        out[(a["token"], "IMPLAUSIBLE_MOTION")] = {"kind": "review", "box": None,
+                                                    "text": "Vi tri nhay %.1f m/s: kiem tra co nham vat / nham track_id khong, them keyframe" % v}
+    for a, _cat, _sev, n_frames in ctx.get("occlusion_runs", []):
+        out[(a["token"], "LONG_OCCLUSION")] = {"kind": "review", "box": None,
+                                               "text": "Bi che %d frame: ket thuc track cu va tao track moi (guideline 4.2)" % n_frames}
+    for a, _cat, _sev, d, lim in ctx.get("scopes", []):
+        out[(a["token"], "OUT_OF_SCOPE")] = {"kind": "review", "box": None,
+                                             "text": "Cach xe %.0f m (> %d m): chuyen Outside / ket thuc track theo guideline" % (d, lim)}
     for tok, res in ctx.get("offsets", {}).items():
         out[(tok, "BOX_OFFSET")] = {
             "kind": "refit", "box": res["box"],

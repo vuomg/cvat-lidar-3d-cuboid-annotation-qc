@@ -8,7 +8,7 @@
 Công cụ kiểm tra chất lượng nhãn **cuboid 3D** trên point cloud LiDAR: tìm box sai hướng, sai kích thước, lệch vị trí, trùng
 nhau hoặc quá ít điểm, gợi ý sửa, và dùng trực tiếp trong CVAT (nút **QC** do extension thêm vào trang job).
 
-**Cài đặt và chạy:** xem [`SETUP.md`](SETUP.md). **Trạng thái:** chạy được từ đầu đến cuối trên CVAT 2.81.1 và nuScenes Mini;
+**Cài đặt và chạy:** xem [`SETUP.md`](SETUP.md). **Guideline:** [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md). **Trạng thái:** chạy được từ đầu đến cuối trên CVAT 2.81.1 và nuScenes Mini;
 chưa có pilot với annotator thật (xem [Giới hạn](#giới-hạn-quan-trọng)).
 
 ## 5 checker
@@ -23,6 +23,22 @@ chưa có pilot với annotator thật (xem [Giới hạn](#giới-hạn-quan-tr
 
 Mỗi cờ có mức `ERROR` / `WARNING`, ghi chú lý do và (nếu có) **gợi ý sửa**: lật hướng, kích thước theo trung vị của track hoặc
 của class, dịch box.
+
+### Luật theo guideline gán nhãn (3D Cuboid Annotation Guideline V1)
+Mặc định tool theo guideline của nhóm; đối chiếu từng hạng mục reviewer trong [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md).
+
+| Issue | Luật guideline | Phát hiện |
+|---|---|---|
+| `BAD_SIZE` | Bảng kích thước tham chiếu 4.3, sai số ±5% (xe) / ±10% (người, xe hai bánh, rào) | Ngoài khoảng của bảng (Barrier: cạnh dài ngang hướng) |
+| `TRACK_SIZE_DRIFT` | Khóa kích thước trong track ±5%, theo keyframe dày điểm nhất | Một chiều lệch >5% (>10% là ERROR) |
+| `YAW_JUMP` | Yaw đổi mượt, không nhảy 180° | Yaw nhảy ≥60° giữa hai keyframe liền nhau |
+| `IMPLAUSIBLE_MOTION` | Quỹ đạo hợp lý theo vận tốc mỗi 0,5 s | Vị trí nhảy vượt vận tốc hợp lý của class |
+| `LONG_OCCLUSION` | Che >6 keyframe thì kết thúc track, tạo track mới | Đoạn `occluded` dài hơn 6 frame |
+| `OUT_OF_SCOPE` | Phạm vi vẽ: xe ≤50 m, người và xe hai bánh ≤40 m, rào ≤30 m | Box xa hơn phạm vi (+2 m) |
+| `OVERLAP` | Người ngồi trên xe nằm **trong** box `Two_wheels` | Pedestrian chồng Two_wheels là lỗi (`RIDER_INSIDE_BOX`) |
+
+Ngưỡng 60°, 150°, vận tốc theo class và 10% (ERROR) là **heuristic của tool**, guideline không nêu. Chưa đo precision/recall của các luật này trên
+nhãn thật; chưa có checker cho "đáy box chạm đường" và "track_id không tái sử dụng".
 
 ## Workflow và pipeline
 
@@ -110,7 +126,7 @@ cvat-lidar-3d-cuboid-annotation-qc/
 ├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, run_server.py, make_synthetic.py
 ├── configs/                   # profile.json (thống kê tham chiếu), config.json (ngưỡng)
 ├── docs/                      # PILOT, CVAT_CALIBRATION, REFERENCES, reports/
-├── tests/                     # 266 test Python + kiểm tra đột biến
+├── tests/                     # 316 test Python + kiểm tra đột biến
 └── data/                      # sinh ra khi chạy (demo, log, báo cáo); không đưa vào git
 ```
 
@@ -131,6 +147,10 @@ Chi tiết từng bước, cách nạp extension và xử lý sự cố: [`SETUP
 [`extension/README.md`](extension/README.md).
 
 ## Kết quả đã đo (và độ tin cậy)
+
+> Các con số dưới đây đo **trước khi chuyển sang luật guideline**, với quy ước nuScenes. Muốn tái lập: thêm
+> `--config configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box). Mặc định mới (theo guideline) cờ `BAD_SIZE` trên
+> nhãn nuScenes nhiều hơn rõ rệt (693 → 2598 dòng), vì nuScenes không gán nhãn theo guideline này; xem `docs/GUIDELINE_COVERAGE.md`.
 
 Mọi con số dưới đây đo trên **lỗi tự chèn vào nhãn nuScenes Mini** (nhãn người, nhưng không có nhãn "box nào là lỗi"), nên
 độ chính xác thật (precision) **chưa biết**; precision nêu là **cận dưới** (mọi cờ trên nhãn gốc đều tính là báo nhầm).
@@ -173,6 +193,7 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 |---|---|
 | [`SETUP.md`](SETUP.md) | Cài đặt, chạy server, nạp extension, demo trên CVAT, xử lý sự cố |
 | [`extension/README.md`](extension/README.md) | Cách dùng extension, bảo mật, giới hạn, danh sách kiểm tra thủ công |
+| [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md) | Đối chiếu từng hạng mục reviewer của guideline với checker, quy ước đã suy ra cần xác nhận |
 | [`docs/WORKFLOW.md`](docs/WORKFLOW.md) | Workflow, pipeline, kiến thức nền và các bẫy đã gặp khi làm đề tài |
 | [`docs/REFERENCES.md`](docs/REFERENCES.md) | Bài báo tham khảo, bài nào ảnh hưởng phần nào, đã áp dụng đến đâu |
 | [`docs/CVAT_CALIBRATION.md`](docs/CVAT_CALIBRATION.md) | Quy ước cuboid của CVAT (thứ tự scale, chiều quay) đã kiểm chứng |
@@ -181,9 +202,9 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 266 test (hình học, checker, gợi ý sửa, CVAT, server)
+python -W error::ResourceWarning -m unittest discover -s tests   # 316 test (hình học, checker, gợi ý sửa, CVAT, server)
 node --test extension/test/lib.test.js                           # 26 test JS (logic extension)
-python tests/mutation_check.py                                   # phá code có chủ đích: 33 đột biến, test phải bắt hết
+python tests/mutation_check.py                                   # phá code có chủ đích: 42 đột biến, test phải bắt hết
 ```
 
 ## Giấy phép

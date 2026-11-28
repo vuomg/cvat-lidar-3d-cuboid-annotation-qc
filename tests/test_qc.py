@@ -34,6 +34,18 @@ def box(x=0.0, y=0.0, z=0.0, w=2.0, l=4.0, h=2.0, yaw=0.0, token="t", sample="s"
     return a
 
 
+
+# Cac test trong file nay kiem luat theo QUY UOC nuScenes / thong ke tu du lieu; guideline (mac dinh moi) duoc test o test_guideline.py
+def setUpModule():
+    global _OLD
+    _OLD = (qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX)
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = "data", False
+
+
+def tearDownModule():
+    qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = _OLD
+
+
 class TestGeometry(unittest.TestCase):
     def test_yaw_roundtrip(self):
         for deg in (0, 30, 90, 135, 179, -45, -120):
