@@ -97,6 +97,7 @@ PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
 # --- Theo 3D Cuboid Annotation Guideline V1 (xem core/guideline.py) ---
+SIZE_LOCK_RIGID_ONLY = False     # guideline 4.1 khoa kich thuoc moi class (ngoai le: hinh dang that su doi). True: chi vat cung (xe, rao), bo qua nguoi / xe 2 banh
 BAD_SIZE_REFERENCE_ONLY = True  # guideline: chi keyframe chuan cua track phai nam trong bang kich thuoc; cac frame con lai chi can khop no
 SIZE_SOURCE = "guideline"      # "guideline": khoang kich thuoc lay tu bang guideline 4.3 (+ sai so); "data": thong ke nuScenes
 TRACK_SIZE_TOL = 0.05          # khoa kich thuoc trong track: lech toi da +-5% moi chieu (guideline 4.1)
@@ -418,10 +419,15 @@ def _reference_index(items, dist):
     return max(range(len(items)), key=lambda i: (not items[i][0].get("occluded", False), pts[i], -d(items[i][0]), -i))
 
 
+def _size_locked(cat):
+    """Class co khoa kich thuoc theo track khong (vat cung); khi tat SIZE_LOCK_RIGID_ONLY thi moi class deu khoa."""
+    return not SIZE_LOCK_RIGID_ONLY or guideline.class_of(cat) in guideline.SIZE_LOCK_CLASSES
+
+
 def _track_groups(anns, cats):
     groups = defaultdict(list)
     for a, c in zip(anns, cats):
-        if a.get("instance_token") is not None and "size" in a:
+        if a.get("instance_token") is not None and "size" in a and _size_locked(c):
             groups[a["instance_token"]].append((a, c))
     return groups
 
@@ -470,10 +476,9 @@ def check_track_size(anns, cats, dist=None):
             hint = ""
             if majority:                       # keyframe chuan khac han da so: khong khang dinh ERROR, nho nguoi kiem lai moc
                 sev = "WARNING"
-                hint = "; ĐA SỐ keyframe khác lệch so với keyframe chuẩn: kiểm lại keyframe chuẩn có đúng không"
+                hint = "; ĐA SỐ keyframe lệch: kiểm lại keyframe chuẩn"
             res.append((a, c, sev,
-                        "kích thước lệch %.0f%% so với %s của track (guideline khóa ±%.0f%%; ngoại lệ: mở cửa, bốc dỡ hàng, "
-                        "người cúi/ngồi, ghép/tháo rơ-moóc)%s" % (100 * d, src, 100 * TRACK_SIZE_TOL, hint), ref))
+                        "kích thước lệch %.0f%% so với %s (guideline khóa ±%.0f%%)%s" % (100 * d, src, 100 * TRACK_SIZE_TOL, hint), ref))
     return res
 
 
@@ -750,7 +755,7 @@ CONFIG_KEYS = [
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
-    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
+    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
     "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]
 

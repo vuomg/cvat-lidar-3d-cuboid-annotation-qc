@@ -1,0 +1,8 @@
+{
+ "id": "guideline_plus",
+ "name": "Guideline V1 + kiểm bổ sung của tool",
+ "desc": "Cùng bảng kích thước và ngưỡng của Guideline V1, nhưng bật thêm mọi checker của tool: ít điểm LiDAR, box lệch khỏi điểm, chồng box, yaw nhảy, vận tốc vô lý. Các ngưỡng này do tool đặt, chưa được kiểm chứng (nhiều cờ có thể là báo nhầm).",
+ "profile": "profile.json",
+ "config": "config.json",
+ "disabled": []
+}

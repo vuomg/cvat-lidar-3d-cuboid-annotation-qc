@@ -234,3 +234,22 @@ test('filterItems', () => {
   assert.equal(L.filterItems(items, { issue: 'OVERLAP' }).length, 1);
   assert.equal(L.filterItems(items, { severity: 'ERROR', issue: 'OVERLAP' }).length, 0);
 });
+
+test('groupByObject: doi tuong co ERROR truoc, roi theo ID CVAT; trong nhom theo frame', () => {
+  const m = L.uiIdMap({ shapes: [], tracks: [{ id: 10 }, { id: 11 }, { id: 12 }] });          // ID CVAT: 1, 2, 3
+  const mk = (tid, frame, sev, label = 'Car') => ({ kind: 'track', track_id: tid, shape_id: null, frame, severity: sev, label, token: `t${tid}:${frame}` });
+  const g = L.groupByObject([mk(10, 5, 'WARNING'), mk(12, 2, 'ERROR'), mk(11, 9, 'WARNING'), mk(10, 1, 'WARNING'), mk(12, 7, 'WARNING', 'Truck')], m);
+  assert.deepEqual(g.map((x) => x.cid), [3, 1, 2]);                       // #3 co ERROR -> dau; sau do #1, #2
+  assert.deepEqual(g[0].items.map((i) => i.frame), [2, 7]);
+  assert.deepEqual([g[0].errors, g[0].warnings], [1, 1]);
+  assert.deepEqual(g[1].items.map((i) => i.frame), [1, 5]);
+});
+
+test('groupByObject / objectKey: khong co ban do thi dung track, roi shape', () => {
+  const t = { kind: 'track', track_id: 7, shape_id: null, frame: 0, severity: 'WARNING', label: 'Car', token: 'a' };
+  const s = { kind: 'shape', track_id: null, shape_id: 4, frame: 0, severity: 'WARNING', label: 'Car', token: 'b' };
+  assert.equal(L.objectKey(null, t), 't7');
+  assert.equal(L.objectKey(null, s), 's4');
+  assert.equal(L.groupByObject([t, s, { ...t, frame: 3, token: 'c' }], null).length, 2);
+  assert.deepEqual(L.groupByObject([], null), []);
+});

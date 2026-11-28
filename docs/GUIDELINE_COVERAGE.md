@@ -38,6 +38,18 @@ Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_whee
 - Vì vậy: `configs/profile.json` và `configs/config.json` (mặc định) là **theo guideline**, dùng cho dữ liệu của nhóm. Demo và đánh giá trên nuScenes dùng
   `configs/profile_nuscenes.json` và `configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box) để tái lập các số đã đo.
 
+## Bộ luật mặc định = chỉ luật của guideline (29/11/2026)
+Bộ luật `guideline_v1` chỉ bật các checker mà guideline nêu rõ và tool kiểm được bằng số liệu của guideline:
+`BAD_SIZE` (bảng 4.3), `TRACK_SIZE_DRIFT` (khóa ±5%), `OUT_OF_SCOPE` (50/40/30 m), `LONG_OCCLUSION` (> 6 keyframe), `HEADING_REVERSED`
+(không ngược 180°, cần ego pose). Năm checker còn lại **tắt sẵn** vì ngưỡng do tool tự đặt hoặc không có trong guideline:
+`YAW_JUMP`, `IMPLAUSIBLE_MOTION`, `OVERLAP`, `BOX_OFFSET` (guideline nêu nguyên tắc, không cho số) và `LOW_LIDAR_PTS` (không có trong guideline).
+Bật lại từng cái trong form "Luật đang áp dụng", hoặc chọn bộ `guideline_plus` (cùng bảng kích thước, bật mọi checker).
+Trạng thái tắt sẵn không tính là "đã chỉnh"; mã luật khác nhau giữa hai bộ.
+
+**Khóa kích thước theo class:** guideline 4.1 khóa ±5% cho mọi track và chừa ngoại lệ theo tình huống (người ngồi/cúi, xe mở cửa...), nên mặc định
+khóa **mọi class**; cờ chỉ là tham khảo, người duyệt bỏ qua khi rơi vào ngoại lệ. Công tắc "Chỉ khóa kích thước cho vật cứng" (tắt sẵn) bỏ qua
+người và xe 2 bánh nếu cờ ở người đi bộ quá nhiều.
+
 ## Rà lại với docx (29/11/2026)
 **Đã kiểm bằng script:** 16 dòng bảng 4.3 trong docx, lấy hợp theo class, khớp 100% với `configs/guideline.json` (8/8 class, cả L, W, H).
 
@@ -59,3 +71,7 @@ Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_whee
 - **Ảnh Barrier trên CVAT:** mũi tên đỏ vuông góc với cạnh dài của rào, nên cạnh dài nằm ngang hướng. Khớp quy ước đã suy ra (hoán đổi w/l cho Barrier). Đã khớp ảnh, nhưng vẫn nên để mentor xác nhận.
 - **Sơ đồ trục cảm biến (ảnh 1):** là sơ đồ kiểu nuScenes (LiDAR: x sang phải xe, y về phía trước). Dữ liệu VinFast của nhóm có thể quy ước trục khác. Tool chỉ dùng tâm/kích thước/yaw của cuboid CVAT và khoảng cách đến xe, **không** dựa vào trục LiDAR, nên không bị ảnh hưởng, **trừ khi** nạp ego pose (`--meta`): khi đó cần khai báo đúng quy ước trục (`yaw_offset`, `yaw_sign` trong `CVAT_CALIBRATION.md`). Chưa có ego pose VinFast để kiểm.
 - Dữ liệu và số đo nuScenes (bộ luật `nuscenes`) chỉ để tái lập kết quả đã công bố và để thử tool, **không** dùng để suy ra chất lượng của dữ liệu VinFast.
+
+## Bằng chứng thật đầu tiên (job 2876)
+Cờ `BAD_SIZE` trên đối tượng #13 ("Bus" dài 4,53 m, rộng 1,92 m, cao 1,44 m) **đúng**: người gán nhãn xác nhận đã gán nhầm class (đó là Car).
+Đây mới là **một mẫu**, chưa đủ để nói độ chính xác chung. Gợi ý sửa cho trường hợp này là "kiểm tra lại class" (không kéo box về kích thước xe buýt).

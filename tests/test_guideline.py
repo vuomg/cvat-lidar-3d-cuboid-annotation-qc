@@ -419,3 +419,78 @@ class TestBadSizeOnlyOnReferenceKeyframe(unittest.TestCase):
         issues = {(r[1], r[3]) for r in rows}
         self.assertIn(("A_1", "TRACK_SIZE_DRIFT"), issues)
         self.assertNotIn(("A_1", "BAD_SIZE"), issues)
+
+
+class TestSizeLockOnlyForRigidObjects(unittest.TestCase):
+    """Nguoi / xe 2 banh co nguoi doi hinh dang (cui, ngoi, len xuong xe): khong khoa kich thuoc theo track."""
+
+    def setUp(self):
+        self._old = qc.SIZE_LOCK_RIGID_ONLY
+
+    def tearDown(self):
+        qc.SIZE_LOCK_RIGID_ONLY = self._old
+
+    def _flags(self, cat, flag=True):
+        qc.SIZE_LOCK_RIGID_ONLY = flag
+        anns = [box("A", 0, size=(0.6, 0.6, 1.7), pts=80), box("A", 1, size=(0.6, 0.6, 1.2), pts=20)]    # cao 1.7 -> 1.2 (cui/ngoi)
+        return [r[0]["token"] for r in qc.check_track_size(anns, [cat] * 2)]
+
+    def test_pedestrian_is_not_locked(self):
+        self.assertEqual(self._flags("human.pedestrian.adult"), [])
+
+    def test_two_wheels_are_not_locked(self):
+        self.assertEqual(self._flags("vehicle.motorcycle"), [])
+        self.assertEqual(self._flags("vehicle.bicycle"), [])
+
+    def test_rigid_classes_are_locked(self):
+        for cat in ("vehicle.car", "vehicle.truck", "vehicle.trailer", "vehicle.bus.rigid", "vehicle.construction",
+                    "movable_object.barrier"):
+            with self.subTest(cat=cat):
+                self.assertEqual(self._flags(cat), ["A_1"])
+
+    def test_switch_off_locks_everything_again(self):
+        self.assertEqual(self._flags("human.pedestrian.adult", flag=False), ["A_1"])
+
+    def test_unlocked_pedestrian_still_gets_per_keyframe_size_table_check(self):
+        qc.SIZE_LOCK_RIGID_ONLY = True
+        anns = [box("A", 0, size=(0.6, 0.6, 1.7), pts=80), box("A", 1, size=(0.6, 0.6, 3.5), pts=20)]       # cao 3.5 m: ngoai bang
+        rows, _ = qc.analyze(anns, ["human.pedestrian.adult"] * 2, {"v4": "4"})
+        issues = {(r[1], r[3]) for r in rows}
+        self.assertIn(("A_1", "BAD_SIZE"), issues)                          # khong co moc khoa nen bang kich thuoc xet tung box
+        self.assertNotIn(("A_1", "TRACK_SIZE_DRIFT"), issues)
+
+
+class TestWrongClassSuggestion(unittest.TestCase):
+    """Box nhan Bus nhung kich thuoc cua mot chiec Car: nghi gan sai class, KHONG keo box ve kich thuoc xe buyt."""
+
+    def _fix(self, cat, size):
+        from cuboidqc.core import fixes
+        a = box("A", 0, size=size, pts=50)
+        rng = {cat: (qc.guideline.size_range_wlh(cat), "guideline")}
+        med = {cat: [2.7, 10.0, 3.45]}
+        return fixes.fix_size(a, cat, rng, med)
+
+    def test_classes_fitting(self):
+        from cuboidqc.core import guideline
+        self.assertEqual(guideline.classes_fitting((1.92, 4.53, 1.44)), ["Car", "Trailer"])      # ro-moc nho (2-5 m) cung khop
+        self.assertEqual(guideline.classes_fitting((1.92, 4.53, 1.44), exclude="Car"), ["Trailer"])
+        self.assertEqual(guideline.classes_fitting((9.0, 30.0, 9.0)), [])
+
+    def test_car_sized_bus_gets_a_review_not_a_resize(self):
+        f = self._fix("vehicle.bus.rigid", (1.92, 4.53, 1.44))                # w, l, h nhu o job 2876 (#13)
+        self.assertEqual(f["kind"], "review")
+        self.assertIsNone(f["box"])                                            # khong co box => khong bao gio tu ap dung
+        self.assertIn("Car", f["text"])
+        self.assertIn("kiểm tra lại class", f["text"])
+
+    def test_size_fitting_no_class_still_gets_the_old_resize(self):
+        f = self._fix("vehicle.bus.rigid", (2.5, 30.0, 3.2))                  # dai 30 m: khong khop class nao
+        self.assertEqual(f["kind"], "resize")
+
+    def test_not_applied_to_data_sourced_sizes(self):
+        old = qc.SIZE_SOURCE
+        qc.SIZE_SOURCE = "data"
+        try:
+            self.assertEqual(self._fix("vehicle.bus.rigid", (1.92, 4.53, 1.44))["kind"], "resize")
+        finally:
+            qc.SIZE_SOURCE = old

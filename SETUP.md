@@ -91,8 +91,9 @@ Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ
 Muốn có project mẫu đã đủ, làm mục 5.
 
 ### Luật QC (bật/tắt và chỉnh ngưỡng)
-Có hai **bộ luật đặt tên** trong `configs/presets/`: `guideline_v1` (mặc định, theo 3D Cuboid Annotation Guideline V1, dùng cho dữ liệu của nhóm)
-và `nuscenes` (quy ước nuScenes, dùng cho demo và các số đo trên nuScenes Mini). Chọn ở đầu form "Luật đang áp dụng" hoặc khởi động bằng
+Có ba **bộ luật đặt tên** trong `configs/presets/`: `guideline_v1` (mặc định: chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
+tự đặt tắt sẵn), `guideline_plus` (cùng bảng kích thước nhưng bật thêm mọi kiểm tra của tool) và `nuscenes` (quy ước nuScenes, dùng cho demo
+và các số đo trên nuScenes Mini). Chọn ở đầu form "Luật đang áp dụng" hoặc khởi động bằng
 `--preset nuscenes`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.
 Trong panel của extension, nút **Luật đang áp dụng** hiện form: công tắc từng checker và các ngưỡng chỉnh được (có kiểm giá trị).
 Luật lưu ở server (`/state/rules.json` trong volume `qc_state`) nên mọi người dùng chung, và còn nguyên sau khi khởi động lại.

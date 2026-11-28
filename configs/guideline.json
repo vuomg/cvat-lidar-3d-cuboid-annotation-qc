@@ -1,5 +1,5 @@
 {
- "_doc": "Du lieu tu 3D Cuboid Annotation Guideline V1. SIZE_TABLE: class -> [[L_lo,L_hi],[W_lo,W_hi],[H_lo,H_hi]] (m) theo muc 4.3; SIZE_TOL: sai so cho phep (muc 3); SCOPE_M: pham vi gan nhan (m, muc 2); LONG_SIDE_ACROSS_HEADING: class co canh dai nam ngang huong (can xac nhan voi mentor).",
+ "_doc": "Du lieu tu 3D Cuboid Annotation Guideline V1. SIZE_TABLE: class -> [[L_lo,L_hi],[W_lo,W_hi],[H_lo,H_hi]] (m) theo muc 4.3; SIZE_TOL: sai so cho phep (muc 3); SCOPE_M: pham vi gan nhan (m, muc 2); LONG_SIDE_ACROSS_HEADING: class co canh dai nam ngang huong (can xac nhan voi mentor). SIZE_LOCK_CLASSES: class la vat cung, kich thuoc khoa theo track (Pedestrian / Two_wheels doi hinh dang khi cui, ngoi, len xuong xe nen khong khoa).",
  "SIZE_TABLE": {
   "Car": [
    [
@@ -135,6 +135,14 @@
   "Barrier": 30
  },
  "LONG_SIDE_ACROSS_HEADING": [
+  "Barrier"
+ ],
+ "SIZE_LOCK_CLASSES": [
+  "Car",
+  "Truck",
+  "Trailer",
+  "Bus",
+  "Construction_vehicle",
   "Barrier"
  ]
 }

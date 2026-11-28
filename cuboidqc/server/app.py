@@ -77,6 +77,7 @@ class QcService:
         self.profile_name = self.config_name = ""          # chi de hien thi (main dat)
         self.presets = rulemod.load_presets()
         self.preset_id = ""
+        self.preset_disabled = []
         # bo luat dat ten (profile + config di cung nhau); da luu o rules_file thi uu tien lua chon cuoc truoc
         self.ruleset = rulemod.RuleSet(rules_file, autoload=False)
         saved = self.ruleset.peek()
@@ -84,7 +85,7 @@ class QcService:
         pid = preset or (keep if not profile else None) or (rulemod.DEFAULT_PRESET if not profile else None)
         if pid:
             self._apply_preset(pid)
-        self.ruleset.rebase_silent(self.preset_id)         # mac dinh = trang thai sau khi ap bo luat
+        self.ruleset.rebase_silent(self.preset_id, self.preset_disabled)    # mac dinh = trang thai sau khi ap bo luat
         self.ruleset.load_overrides(saved if saved.get("preset", "") == self.preset_id else {})
         self.meta = {f["name"]: f for f in meta["frames"]} if meta else {}
         self.coords = coords
@@ -100,11 +101,12 @@ class QcService:
             qcrules.apply_config(str(paths.CONFIGS / p["config"]))
         self.profile = _load_json(str(paths.CONFIGS / p["profile"]))
         self.profile_name, self.config_name, self.preset_id = p["profile"], p.get("config", ""), pid
+        self.preset_disabled = [c for c in p.get("disabled", []) if c in rulemod.CHECKS]
 
     def select_preset(self, pid):
         with self.ruleset.lock:
             self._apply_preset(pid)
-            self.ruleset.rebase(pid)
+            self.ruleset.rebase(pid, self.preset_disabled)
 
     # ---- khung thoi gian / ego pose
     def build_frames(self, names):
@@ -267,7 +269,9 @@ def describe_rules(service, profile_name="", config_name=""):
         "values": rulemod.current_values(), "disabled": sorted(service.ruleset.disabled), "editable": service.ruleset.spec(),
         "guideline_file": "configs/guideline.json", "guideline_hash": guideline.GUIDELINE_HASH,
         "scope_m": guideline.SCOPE_M, "size_tol": guideline.SIZE_TOL,
-        "checks": [{"id": i, "name": n, "enabled": e, "rule": r, "params": pr} for i, n, e, r, pr in checks],
+        "checks": [{"id": i, "name": n, "enabled": e, "rule": r, "params": pr, "source": rulemod.CHECK_SOURCE[i],
+                    "source_label": rulemod.SOURCE_LABEL[rulemod.CHECK_SOURCE[i]]} for i, n, e, r, pr in checks],
+        "default_disabled": sorted(service.ruleset.default_disabled),
         "size_ranges": {c: v.get("dims") for c, v in sorted(service.profile.get("size_ranges", {}).items())},
     }
 
@@ -305,7 +309,7 @@ def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
             origin = self.headers.get("Origin")
             if origin and origin in allow_origins:
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-QC-Token")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-QC-Token, X-QC-Client")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
                 self.send_header("Vary", "Origin")
 

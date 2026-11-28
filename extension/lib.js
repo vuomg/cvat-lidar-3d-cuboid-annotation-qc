@@ -192,11 +192,38 @@
     }));
   }
 
+  /** Khoa nhom theo doi tuong: ID CVAT neu tra duoc, khong thi track, khong thi shape. */
+  function objectKey(map, item) {
+    const cid = uiIdOf(map, item);
+    if (cid !== null) return 'c' + cid;
+    if (item.track_id !== null && item.track_id !== undefined) return 't' + item.track_id;
+    return 's' + item.shape_id;
+  }
+
+  /** Nhom loi theo DOI TUONG (viec sua la sua tung doi tuong): doi tuong co ERROR len truoc, roi theo ID CVAT tang dan;
+   *  trong nhom xep theo frame. */
+  function groupByObject(items, map) {
+    const by = new Map();
+    for (const it of items) {
+      const key = objectKey(map, it);
+      if (!by.has(key)) by.set(key, { key, cid: uiIdOf(map, it), label: it.label, items: [], errors: 0, warnings: 0 });
+      const g = by.get(key);
+      g.items.push(it);
+      if (it.severity === 'ERROR') g.errors++; else g.warnings++;
+    }
+    const groups = [...by.values()];
+    for (const g of groups) {
+      g.items.sort((a, b) => a.frame - b.frame || String(a.token).localeCompare(String(b.token)));
+    }
+    groups.sort((a, b) => (b.errors > 0) - (a.errors > 0) || (a.cid ?? 1e9) - (b.cid ?? 1e9) || a.key.localeCompare(b.key));
+    return groups;
+  }
+
   function filterItems(items, f) {
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame };
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject };
 });

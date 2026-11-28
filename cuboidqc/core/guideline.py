@@ -24,6 +24,7 @@ SCOPE_M = dict(_d["SCOPE_M"])        # muc 2: Vehicle <= 50 m, Pedestrian/Two_wh
 # Barrier: guideline noi "Huong cua Barrier lay theo be ngang" => yaw chay theo canh NGAN, canh dai nam ngang huong.
 # CAN XAC NHAN voi mentor / du lieu CVAT that cua nhom (khop nuScenes: barrier w ~2.07 m, l ~0.64 m).
 LONG_SIDE_ACROSS_HEADING = set(_d["LONG_SIDE_ACROSS_HEADING"])
+SIZE_LOCK_CLASSES = set(_d["SIZE_LOCK_CLASSES"])   # vat cung: kich thuoc khoa theo track (nguoi / xe 2 banh co nguoi doi hinh dang)
 
 # Ten category nuScenes / ten chuan cua tool / ten label cua guideline -> class guideline
 _EXACT = {
@@ -59,3 +60,15 @@ def size_range_wlh(category):
         l, w = w, l
     pad = lambda r: (r[0] * (1 - tol), r[1] * (1 + tol))   # noqa: E731
     return (pad(w), pad(l), pad(h))
+
+
+def classes_fitting(size_wlh, exclude=None):
+    """Cac class guideline co khoang kich thuoc (da noi sai so) chua du ca ba chieu (w, l, h). Dung de nghi ngo gan SAI CLASS."""
+    out = []
+    for cls in SIZE_TABLE:
+        if cls == exclude:
+            continue
+        rng = size_range_wlh(cls)
+        if all(lo <= v <= hi for v, (lo, hi) in zip(size_wlh, rng)):
+            out.append(cls)
+    return out

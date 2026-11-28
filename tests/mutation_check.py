@@ -64,7 +64,6 @@ MUTATIONS = [
     ("cuboidqc/core/rules.py", "\"off\": sorted(self.disabled), ", "", "luat: ma phien ban khong tinh checker da tat"),
     ("cuboidqc/server/app.py", "note_tag=\" [luat %s:%s%s]\" % (self.preset_id or \"tuy-chinh\", self.ruleset.rules_id(), \"*\" if self.ruleset.modified else \"\"))", "note_tag=\"\")", "luat: ghi chu co khong kem ma phien ban luat"),
     ("cuboidqc/cvat/runner.py", "if g and src == \"guideline\":", "if False:", "luat: sua guideline.json khong co hieu luc"),
-    ("cuboidqc/server/app.py", "            self.ruleset.rebase(pid)", "            pass", "bo luat: doi bo luat khong dat lai mac dinh va chinh sua"),
     ("cuboidqc/server/app.py", "if p.get(\"config\"):", "if False:", "bo luat: doi bo luat khong ap config"),
     ("cuboidqc/core/qc.py", "check_heading(anns_motion or anns, cats, sample_ts) if motion_valid else []", "check_heading(anns_motion or anns, cats, sample_ts)", "he ego: van bao HEADING_REVERSED khi khong co ego pose"),
     ("cuboidqc/core/qc.py", "check_speed(motion, cats, sample_ts) if motion_valid else []", "check_speed(motion, cats, sample_ts)", "he ego: van bao IMPLAUSIBLE_MOTION khi khong co ego pose"),
@@ -76,6 +75,10 @@ MUTATIONS = [
     ("cuboidqc/server/app.py", "if headers.get(\"X-QC-Client\") != CLIENT_ID:", "if False:", "no-auth: khong doi header rieng cua extension"),
     ("cuboidqc/server/app.py", "if _host_name(headers.get(\"Host\") or \"\") not in LOCAL_HOSTS:", "if False:", "no-auth: khong kiem Host (DNS rebinding)"),
     ("cuboidqc/server/app.py", "return origin is None or origin.startswith((\"chrome-extension://\", \"moz-extension://\"))", "return True", "no-auth: nhan ca Origin cua trang web"),
+    ("cuboidqc/core/rules.py", "return self.disabled != self.default_disabled or current_values() != self.defaults", "return bool(self.disabled) or current_values() != self.defaults", "bo luat: checker tat san bi coi la da chinh"),
+    ("cuboidqc/core/rules.py", "sorted(self.default_disabled ^ toggled)", "sorted(toggled)", "bo luat: nap lai file bo qua checker tat san cua bo luat"),
+    ("cuboidqc/server/app.py", "self.ruleset.rebase(pid, self.preset_disabled)", "self.ruleset.rebase(pid)", "bo luat: doi bo luat khong ap checker tat san"),
+    ("cuboidqc/core/fixes.py", "        if fit:             #", "        if False:             #", "box khop class khac van bi goi y keo ve kich thuoc class hien tai"),
 ]
 
 

@@ -20,6 +20,19 @@ CHECKS = {
     "YAW_JUMP": "Hướng nhảy đột ngột", "IMPLAUSIBLE_MOTION": "Chuyển động vô lý", "LONG_OCCLUSION": "Che quá lâu",
     "OUT_OF_SCOPE": "Ngoài phạm vi gán nhãn",
 }
+# Nguon goc cua tung checker:
+#   guideline : guideline neu ro luat va tool kiem duoc bang so lieu cua guideline
+#   implied   : guideline neu nguyen tac (vd. "yaw doi muot") nhung nguong so la cua tool
+#   tool      : khong co trong guideline
+CHECK_SOURCE = {
+    "BAD_SIZE": "guideline", "TRACK_SIZE_DRIFT": "guideline", "OUT_OF_SCOPE": "guideline", "LONG_OCCLUSION": "guideline",
+    "HEADING_REVERSED": "guideline",
+    "YAW_JUMP": "implied", "IMPLAUSIBLE_MOTION": "implied", "OVERLAP": "implied", "BOX_OFFSET": "implied",
+    "LOW_LIDAR_PTS": "tool",
+}
+SOURCE_LABEL = {"guideline": "Theo guideline", "implied": "Guideline nêu nguyên tắc, ngưỡng do tool đặt",
+                "tool": "Không có trong guideline"}
+
 # tham so chinh duoc: key -> (checker, nhan, kieu, min, max)
 EDITABLE = {
     "LOW_FRAC": ("LOW_LIDAR_PTS", "Tỉ lệ điểm tối thiểu so với kỳ vọng", "float", 0.02, 0.9),
@@ -27,6 +40,7 @@ EDITABLE = {
     "OVERLAP_ERR_IOU": ("OVERLAP", "IoU báo lỗi", "float", 0.01, 1.0),
     "RIDER_INSIDE_BOX": ("OVERLAP", "Người ngồi trên xe 2 bánh nằm trong box xe", "bool", None, None),
     "BAD_SIZE_REFERENCE_ONLY": ("BAD_SIZE", "Chỉ xét bảng kích thước ở keyframe chuẩn của track", "bool", None, None),
+    "SIZE_LOCK_RIGID_ONLY": ("TRACK_SIZE_DRIFT", "Chỉ khóa kích thước cho vật cứng (xe, rào); bỏ qua người và xe 2 bánh", "bool", None, None),
     "FIT_MIN_SHIFT": ("BOX_OFFSET", "Dịch tối thiểu để báo (m)", "float", 0.1, 3.0),
     "FIT_ERR_SHIFT": ("BOX_OFFSET", "Dịch để báo lỗi (m)", "float", 0.2, 5.0),
     "HEADING_FLIP_DEG": ("HEADING_REVERSED", "Góc lệch hướng (độ)", "float", 90, 180),
@@ -104,6 +118,7 @@ class RuleSet:
         self.lock = threading.RLock()
         self.defaults = current_values()          # sau apply_config, truoc override
         self.disabled = set()
+        self.default_disabled = set()             # checker tat san theo bo luat (khong tinh la "da chinh")
         self.preset = ""                          # id bo luat dang dung ("" = tuy chinh, khong theo preset)
         qc.DISABLED_CHECKS = set()
         if autoload:
@@ -120,23 +135,24 @@ class RuleSet:
         return {}
 
     def load_overrides(self, d):
+        """d = noi dung file luu. `toggled` = cac checker bi doi trang thai so voi mac dinh cua bo luat."""
         if d:
-            self.set(d.get("values", {}), d.get("disabled", []), save=False)
+            toggled = set(d.get("toggled", [])) & set(CHECKS)
+            self.set(d.get("values", {}), sorted(self.default_disabled ^ toggled), save=False)
 
-    def rebase_silent(self, preset):
+    def rebase_silent(self, preset, default_disabled=()):
         with self.lock:
             self.preset = preset
             self.defaults = current_values()
-            self.disabled = set()
-            qc.DISABLED_CHECKS = set()
+            self.default_disabled = set(default_disabled)
+            self.disabled = set(default_disabled)
+            qc.DISABLED_CHECKS = set(default_disabled)
 
-    def rebase(self, preset):
-        """Doi sang bo luat khac: mac dinh moi = gia tri qc hien tai (sau apply_config), bo moi chinh sua cu."""
+    def rebase(self, preset, default_disabled=()):
+        """Doi sang bo luat khac: mac dinh moi = gia tri qc hien tai (sau apply_config) va checker tat san cua bo luat;
+        bo moi chinh sua cu."""
+        self.rebase_silent(preset, default_disabled)
         with self.lock:
-            self.preset = preset
-            self.defaults = current_values()
-            self.disabled = set()
-            qc.DISABLED_CHECKS = set()
             self._save()
 
     def set(self, values, disabled, save=True):
@@ -154,7 +170,7 @@ class RuleSet:
 
     def reset(self):
         with self.lock:
-            self.set({}, [], save=False)
+            self.set({}, sorted(self.default_disabled), save=False)
             if self.preset:
                 self._save()                      # van nho bo luat dang chon
             elif self.path and os.path.exists(self.path):
@@ -167,12 +183,12 @@ class RuleSet:
         d = os.path.dirname(os.path.abspath(self.path))
         fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"preset": self.preset, "values": diff, "disabled": sorted(self.disabled)}, f, indent=1)
+            json.dump({"preset": self.preset, "values": diff, "toggled": sorted(self.disabled ^ self.default_disabled)}, f, indent=1)
         os.replace(tmp, self.path)
 
     @property
     def modified(self):
-        return bool(self.disabled) or current_values() != self.defaults
+        return self.disabled != self.default_disabled or current_values() != self.defaults
 
     def rules_id(self):
         """Hash cua moi thu anh huong ket qua: tham so chinh duoc, checker tat, nguon kich thuoc, bang guideline."""

@@ -9,6 +9,7 @@ Moi goi y la dict:
 import math
 from collections import defaultdict
 
+from cuboidqc.core import guideline as guideline
 from cuboidqc.core import lidar as lidar
 from cuboidqc.core import qc as qc
 
@@ -43,6 +44,14 @@ def fix_size(a, cat, ranges, medians):
         return None
     dims, _src = ranges[cat]
     size = list(a["size"])
+    if qc.SIZE_SOURCE == "guideline" and any(not (lo <= size[i] <= hi) for i, (lo, hi) in enumerate(dims)):
+        own = guideline.class_of(cat)
+        fit = guideline.classes_fitting(size, exclude=own) if own else []
+        if fit:             # kich thuoc khop mot class KHAC: co the gan sai class, keo box ve kich thuoc cua class hien tai se la sai
+            w, l, h = size
+            return {"kind": "review", "box": None,
+                    "text": "Kích thước %.2f x %.2f x %.2f m (w x l x h) khớp %s, không khớp %s: kiểm tra lại class trước khi sửa kích thước"
+                            % (w, l, h, ", ".join(fit), own)}
     changed = []
     for i, name in enumerate("wlh"):
         lo, hi = dims[i]
@@ -171,7 +180,7 @@ def build_suggestions(ctx, lid=None, medians=None):
         b["size"] = list(ref)
         out[(a["token"], "TRACK_SIZE_DRIFT")] = {
             "kind": "resize", "basis": "track_lock", "box": b,
-            "text": "Khóa kích thước theo track: đưa về %s (m) (guideline ±5%%; bỏ qua nếu là ngoại lệ mở cửa / bốc dỡ)" %
+            "text": "Đưa về %s m theo keyframe chuẩn (bỏ qua nếu là ngoại lệ)" %
                     " x ".join("%.2f" % x for x in (ref[1], ref[0], ref[2]))}
     for a, _cat, _sev, jump in ctx.get("yaw_jumps", []):
         out[(a["token"], "YAW_JUMP")] = {"kind": "review", "box": None,
