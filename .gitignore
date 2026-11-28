@@ -3,6 +3,11 @@ data/
 # thong tin rieng cua tung may
 .cvat_login.xml
 .qc_token
+# san pham kiem thu extension tren trinh duyet (anh chup, GIF, log)
+data/browser_test/
+browser_test/
+*.gif
+screenshots/
 # python / node
 __pycache__/
 *.pyc
