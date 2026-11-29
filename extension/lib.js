@@ -219,11 +219,75 @@
     return groups;
   }
 
+  /** Khoang tin cay Wilson 95% cho ty le k/n (giong cuboidqc/evaluation/precision.py); null khi n = 0. */
+  function wilson(k, n) {
+    if (n <= 0) return null;
+    const z = 1.96, p = k / n, d = 1 + (z * z) / n;
+    const c = (p + (z * z) / (2 * n)) / d;
+    const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+    return [k === 0 ? 0 : Math.max(0, c - h), k === n ? 1 : Math.min(1, c + h)];
+  }
+
+  /** Ten loai co o dau mot ghi chu ("BOX_OFFSET: dich ..."); null neu khong co. */
+  function noteIssue(note) {
+    const m = /^([A-Z][A-Z_]+):/.exec(String(note || ''));
+    return m ? m[1] : null;
+  }
+
+  const verdictKey = (token, issue) => token + '|' + issue;
+
+  /** Tong ket duyet co: moi (box, loai co) mot phan quyet 'ok' (co that) hoac 'fp' (bao nham). Chua duyet thi khong tinh vao ty le. */
+  function verdictSummary(items, verdicts) {
+    const by = new Map();
+    let yes = 0, no = 0, total = 0;
+    for (const it of items) {
+      const seen = new Set();
+      for (const n of it.notes || []) {
+        const issue = noteIssue(n);
+        if (!issue || seen.has(issue)) continue;
+        seen.add(issue);
+        total++;
+        const e = by.get(issue) || { issue, yes: 0, no: 0, total: 0 };
+        e.total++;
+        const v = verdicts[verdictKey(it.token, issue)];
+        if (v === 'ok') { e.yes++; yes++; } else if (v === 'fp') { e.no++; no++; }
+        by.set(issue, e);
+      }
+    }
+    const issues = [...by.values()].sort((a, b) => a.issue.localeCompare(b.issue)).map((e) => {
+      const n = e.yes + e.no;
+      return { ...e, n, p: n ? e.yes / n : null, ci: wilson(e.yes, n) };
+    });
+    return { issues, yes, no, total, reviewed: yes + no };
+  }
+
+  const csvCell = (v) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+
+  /** CSV ket qua duyet: moi dong mot (box, loai co), kem phan quyet (ok / fp / de trong neu chua duyet). */
+  function verdictCsv(jobId, items, verdicts, uiIds) {
+    const rows = [['job', 'frame', 'object_id', 'track_id', 'class', 'issue', 'severity', 'verdict', 'note']];
+    for (const it of items) {
+      const done = new Set();
+      for (const n of it.notes || []) {
+        const issue = noteIssue(n);
+        if (!issue || done.has(issue)) continue;
+        done.add(issue);
+        const cid = uiIdOf(uiIds, it);
+        rows.push([jobId, it.frame, cid === null ? '' : cid, it.track_id === null || it.track_id === undefined ? '' : it.track_id,
+                   it.label, issue, it.severity, verdicts[verdictKey(it.token, issue)] || '', n]);
+      }
+    }
+    return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
+  }
+
   function filterItems(items, f) {
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject };
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, wilson, noteIssue, verdictKey, verdictSummary, verdictCsv };
 });

@@ -253,3 +253,52 @@ test('groupByObject / objectKey: khong co ban do thi dung track, roi shape', () 
   assert.equal(L.groupByObject([t, s, { ...t, frame: 3, token: 'c' }], null).length, 2);
   assert.deepEqual(L.groupByObject([], null), []);
 });
+
+test('wilson: khop voi cuboidqc/evaluation/precision.py', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a} vs ${b}`);
+  const w = L.wilson(8, 10); near(w[0], 0.4902); near(w[1], 0.9433);
+  const z = L.wilson(0, 5); near(z[0], 0); near(z[1], 0.4345);
+  const a = L.wilson(5, 5); near(a[0], 0.5655); near(a[1], 1);
+  assert.equal(L.wilson(0, 0), null);
+});
+
+test('noteIssue: lay ten loai co o dau ghi chu', () => {
+  assert.equal(L.noteIssue('BOX_OFFSET: dich ~1.8 m'), 'BOX_OFFSET');
+  assert.equal(L.noteIssue('kich thuoc lech'), null);
+  assert.equal(L.noteIssue(''), null);
+  assert.equal(L.noteIssue(undefined), null);
+});
+
+const rv = (token, notes, extra) => ({ token, kind: 'track', track_id: 1, shape_id: null, frame: 3, severity: 'WARNING', label: 'Car', notes, ...extra });
+
+test('verdictSummary: dem dung/nham theo loai co, chua duyet khong tinh vao ty le', () => {
+  const items = [rv('a', ['BAD_SIZE: x']), rv('b', ['BAD_SIZE: x', 'BOX_OFFSET: y']), rv('c', ['BAD_SIZE: x']), rv('d', ['BAD_SIZE: x'])];
+  const v = { 'a|BAD_SIZE': 'ok', 'b|BAD_SIZE': 'fp', 'b|BOX_OFFSET': 'ok', 'c|BAD_SIZE': 'ok' };       // d chua duyet
+  const s = L.verdictSummary(items, v);
+  assert.deepEqual([s.total, s.reviewed, s.yes, s.no], [5, 4, 3, 1]);
+  const bad = s.issues.find((e) => e.issue === 'BAD_SIZE');
+  assert.deepEqual([bad.yes, bad.no, bad.total, bad.n], [2, 1, 4, 3]);
+  assert.ok(Math.abs(bad.p - 2 / 3) < 1e-9);
+  assert.equal(bad.ci.length, 2);
+  const off = s.issues.find((e) => e.issue === 'BOX_OFFSET');
+  assert.deepEqual([off.yes, off.no, off.p], [1, 0, 1]);
+});
+
+test('verdictSummary: loai co khong co phan quyet nao thi ty le la null; moi (box, loai) chi dem mot lan', () => {
+  const s = L.verdictSummary([rv('a', ['BAD_SIZE: x', 'BAD_SIZE: lap'])], {});
+  assert.equal(s.total, 1);
+  assert.equal(s.issues[0].p, null);
+  assert.equal(s.issues[0].ci, null);
+  assert.equal(s.reviewed, 0);
+});
+
+test('verdictCsv: tieu de, escape dau phay / ngoac kep, phan quyet va ID CVAT', () => {
+  const m = L.uiIdMap({ shapes: [], tracks: [{ id: 1 }] });
+  const items = [rv('t1:3', ['BAD_SIZE: kich thuoc "x", lech'], { frame: 3 })];
+  const csv = L.verdictCsv(2876, items, { 't1:3|BAD_SIZE': 'fp' }, m).trim().split('\n');
+  assert.equal(csv[0], 'job,frame,object_id,track_id,class,issue,severity,verdict,note');
+  assert.equal(csv[1], '2876,3,1,1,Car,BAD_SIZE,WARNING,fp,"BAD_SIZE: kich thuoc ""x"", lech"');
+  const none = L.verdictCsv(2876, items, {}, null).trim().split('\n')[1].split(',');
+  assert.equal(none[7], '');                         // chua duyet: de trong
+  assert.equal(none[2], '');                         // khong biet ID CVAT
+});

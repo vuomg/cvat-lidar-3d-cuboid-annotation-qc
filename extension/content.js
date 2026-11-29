@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  lastApply: false, showRules: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+                  lastApply: false, showRules: false, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -256,6 +256,15 @@
     .note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .fix { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .status { display: flex; align-items: center; }
+    .nrow { display: flex; align-items: flex-start; gap: 6px; }
+    .nrow .note { flex: 1; min-width: 0; }
+    .vbs { flex: none; display: inline-flex; gap: 3px; margin-top: 2px; }
+    .vb { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--mut); font-size: 12px; cursor: pointer; padding: 0; line-height: 1; }
+    .vb:hover { border-color: var(--acc); }
+    .vb.ok.on { background: #1b3b2b; border-color: var(--ok); color: var(--ok); }
+    .vb.fp.on { background: #3d2226; border-color: var(--err); color: var(--err); }
+    .review { padding: 2px 14px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .review .rv { margin-top: 4px; } .review .rl { padding: 2px 0; color: #b4bbc9; }
     .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
     .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
     .kv span:nth-child(odd) { color: var(--mut); }
@@ -311,6 +320,39 @@
       state.autoExpand = true;
       state.lastApply = !!o.apply;
     } catch (e) { /* du lieu hong: bo qua */ }
+  }
+
+  // ---------------------------------------------------------------- duyet co: nguoi dung danh dau tung co dung / nham
+  const verdictStoreKey = () => `cuboidQc:verdicts:${state.job.origin}:${state.job.jobId}`;
+
+  function loadVerdicts() {
+    try {
+      const o = JSON.parse(localStorage.getItem(verdictStoreKey()) || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  }
+
+  function saveVerdicts() {
+    try { localStorage.setItem(verdictStoreKey(), JSON.stringify(state.verdicts)); } catch (e) { /* day bo nho: bo qua */ }
+  }
+
+  function setVerdict(key, v) {
+    if (v) state.verdicts[key] = v; else delete state.verdicts[key];
+    state.confirmClear = false;
+    saveVerdicts();
+    render();
+  }
+
+  async function copyCsv() {
+    const r = state.last && state.last.result;
+    if (!r) return;
+    const csv = L.verdictCsv(state.job.jobId, r.items, state.verdicts, state.uiIds);
+    try {
+      await navigator.clipboard.writeText(csv);
+      setMsg(`Đã sao chép CSV (${csv.trim().split(NL).length - 1} dòng). Dán vào file .csv hoặc gửi cho nhóm.`);
+    } catch (e) {
+      setMsg('', 'Trình duyệt không cho sao chép tự động. Cho phép clipboard cho trang này rồi thử lại.');
+    }
   }
 
   function build() {
@@ -581,6 +623,23 @@
       h('button', { class: 'b sm', title: 'Mục sau', onclick: () => step(1) }, '▶'),
       h('span', { class: 'cnt' }, state.active ? `${activeIndex(items) + 1} / ${items.length}` : `${items.length} mục`)) : null;
 
+    // ---- tong ket duyet co (do chinh xac thuc te theo loai co, khoang tin cay Wilson 95%)
+    const sum = r && r.items.length ? L.verdictSummary(r.items, state.verdicts) : null;
+    const pct = (x) => Math.round(x * 100) + '%';
+    const review = sum && sum.total ? h('div', { class: 'review' },
+      h('button', { class: 'lnk', onclick: () => { state.showReview = !state.showReview; render(); } },
+        `Đã duyệt ${sum.reviewed}/${sum.total} · đúng ${sum.yes} · nhầm ${sum.no} ${state.showReview ? '▴' : '▾'}`),
+      state.showReview ? h('div', { class: 'rv' },
+        sum.issues.map((e) => h('div', { class: 'rl' }, h('b', {}, nameOf(e.issue)), e.n ?
+          ` · đúng ${e.yes}/${e.n} = ${pct(e.p)} (95%: ${pct(e.ci[0])}–${pct(e.ci[1])})` + (e.total > e.n ? ` · còn ${e.total - e.n} chưa duyệt` : '') :
+          ` · chưa duyệt (${e.total} cờ)`)),
+        h('div', { class: 'm', style: 'margin:4px 0' }, 'Chỉ tính các cờ đã duyệt. Mẫu nhỏ thì khoảng tin cậy rộng.'),
+        h('div', { class: 'acts2', style: 'position:static;border:0;padding:4px 0 0' },
+          h('button', { class: 'b sm', onclick: copyCsv }, 'Sao chép CSV'),
+          state.confirmClear ?
+            h('button', { class: 'b sm warn', onclick: () => { state.verdicts = {}; state.confirmClear = false; saveVerdicts(); render(); } }, 'Chắc chắn xóa?') :
+            h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa kết quả duyệt'))) : null) : null;
+
     // ---- danh sach
     ensureUiIds();
     const groups = r ? currentGroups(items) : [];
@@ -596,7 +655,15 @@
         h('div', { class: 'grow' },
           h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join(NL) },
             it.issues.map(nameOf).join(' · '), h('span', { class: 'sub' }, showObject ? ` · ${it.label} · F${it.frame}` : ` · ${it.label}`)),
-          it.notes.map((n) => h('div', { class: 'note', title: n }, n)),             // moi co co ly do rieng (truoc day chi hien co dau tien)
+          it.notes.map((n) => {                                                       // moi co co ly do rieng va phan quyet rieng
+            const issue = L.noteIssue(n);
+            const key = issue ? L.verdictKey(it.token, issue) : null;
+            const cur = key ? state.verdicts[key] : null;
+            const vb = (kind, text, tip) => h('button', { class: 'vb ' + kind + (cur === kind ? ' on' : ''), title: tip,
+              onclick: (e) => { e.stopPropagation(); setVerdict(key, cur === kind ? null : kind); } }, text);
+            return h('div', { class: 'nrow' }, h('div', { class: 'note', title: n }, n),
+              key ? h('span', { class: 'vbs' }, vb('ok', '✓', 'Cờ đúng (lỗi thật)'), vb('fp', '✗', 'Báo nhầm')) : null);
+          }),
           it.fix ? h('div', { class: 'fix', title: it.fix.text }, '→ ' + it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
     };
     const groupHead = (g) => {
@@ -630,7 +697,7 @@
         'Chỉ xem, chưa ghi được vào job (thiếu label/thuộc tính, xem ⚠ lưu ý). Cờ chỉ mang tính tham khảo.'))) : null;
 
     els.panel.className = 'panel' + (r || state.showRules ? ' tall' : '');
-    put(els.panel, header, acts, ...status, strip, warnPop, staleBox, restored, cards, tools, nav, list, foot);
+    put(els.panel, header, acts, ...status, strip, warnPop, staleBox, restored, cards, tools, nav, review, list, foot);
     if (state.scrollToActive) {                                   // sau khi bam Truoc/Sau: dua muc dang chon vao tam nhin
       state.scrollToActive = false;
       const act = els.panel.querySelector('.it.act');
@@ -794,6 +861,7 @@
     state.job = job;
     if (changed) {
       state.last = null; state.msg = ''; state.err = ''; state.active = null; state.uiIds = null;
+      state.verdicts = job ? loadVerdicts() : {}; state.showReview = false; state.confirmClear = false;
       if (job) restoreLast();
     }
     if (!host) build();

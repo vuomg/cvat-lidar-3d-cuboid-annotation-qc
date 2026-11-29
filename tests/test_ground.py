@@ -61,6 +61,13 @@ class TestLocalGround(Restore):
         self.assertIsNone(ground.local_ground(np.empty((0, 3)), box(GZ), GZ))
         self.assertIsNone(ground.local_ground(plane(extent=3.0, step=1.0), box(GZ), GZ))          # vong ngoai chan box gan nhu trong
 
+    def test_elevated_points_are_not_mistaken_for_ground_when_real_ground_is_missing(self):
+        """Quanh box gan nhu khong co diem dat (5 diem) nhung co nhieu diem CAO (mat tien nha): khong duoc lay chan mat tien lam mat dat."""
+        X, Z = np.meshgrid(np.arange(-4.0, 4.0, 0.2), np.arange(GZ + 1.5, GZ + 4.0, 0.2))
+        facade = np.column_stack([X.ravel(), np.full(X.size, 3.0), Z.ravel()])      # nam trong vong quanh box, cao hon khung 1 m
+        ground_few = np.array([[3.5, 0.5, GZ]] * 5, dtype=float)
+        self.assertIsNone(ground.local_ground(np.vstack([facade, ground_few]), box(GZ), GZ))
+
     def test_wrong_prior_height_finds_nothing(self):
         self.assertIsNone(ground.local_ground(plane(), box(GZ), 0.0))       # z mat dat thiet lap sai (0 thay vi -1.72)
 
