@@ -354,5 +354,52 @@ class TestDemoThroughServer(unittest.TestCase):
         self.assertEqual(body["stats"]["suggestions"], 49)       # 15 cu + goi y khoa kich thuoc cho cac frame lech keyframe chuan - 6 cua BOX_OFFSET bi loai
 
 
+    def test_default_preset_catches_the_four_topic_errors(self):
+        """Mac dinh (N2-04C): dung 4 kiem tra cua de, va bat het 4 loai loi chen: it diem, kich thuoc, chong nhau, huong nguoc."""
+        from cuboidqc.cvat import demo as cvat_demo
+        from cuboidqc.cvat import runner as cq
+        from cuboidqc.cvat import setup as cs
+        from cuboidqc.evaluation import cvat_loop as ev
+        demo = os.path.join(ROOT, "data", "demo_data")
+        meta = _load(os.path.join(demo, "meta.json"))
+        labels_spec = _load(os.path.join(demo, "labels.json"))
+        neutral = _load(os.path.join(demo, "annotations.json"))
+        label_ids, attr_ids = ev._fake_ids(labels_spec)
+        labels = [{"id": label_ids[l["name"]], "name": l["name"],
+                   "attributes": [{"id": attr_ids[(l["name"], a["name"])], "name": a["name"]} for a in l["attributes"]]}
+                  for l in labels_spec]
+        ann = cs.build_payload(neutral, label_ids)
+        for i, t in enumerate(ann["tracks"]):
+            t["id"] = i + 1
+        saved = ({k: getattr(qs.qcrules, k) for k in qs.qcrules.CONFIG_KEYS}, set(qs.qcrules.DISABLED_CHECKS))
+        self.addCleanup(lambda: ([setattr(qs.qcrules, k, v) for k, v in saved[0].items()],
+                                 setattr(qs.qcrules, "DISABLED_CHECKS", saved[1])))     # preset doi cau hinh toan cuc: tra lai
+        svc = qs.QcService(None, meta)                              # KHONG chi dinh bo luat: dung mac dinh cua repo
+        httpd = qs.serve(svc, TOKEN, port=0, quiet=True)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            http = Http(httpd.server_address[1])
+            names = [f["name"] for f in meta["frames"]]
+            for i, n in enumerate(names):
+                with open(os.path.join(demo, "frames", n), "rb") as f:
+                    self.assertEqual(http.call("PUT", "/frames/%d?job=demo" % i, raw=f.read())[0], 200)
+            code, body, _ = http.call("POST", "/qc", {"job": "demo", "annotations": ann, "labels": labels,
+                                                      "frame_names": names})
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        self.assertEqual(code, 200)
+        self.assertEqual(svc.preset_id, "n2_04c")
+        found = {i for it in body["items"] for i in it["issues"]}
+        self.assertTrue(found <= {"LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED"}, found)   # khong co co ngoai de tai
+        inj = _load(os.path.join(demo, "injected.json"))
+        keys = [t["key"] for t in neutral["tracks"]]
+        tok = lambda i: "t%d:%d" % (keys.index(i["track"]) + 1, i["frame"])                    # noqa: E731
+        by_token = {it["token"]: set(it["issues"]) for it in body["items"]}
+        want = {"HEADING_REVERSED", "BAD_SIZE", "OVERLAP", "LOW_LIDAR_PTS"}
+        caught = {i["expect_issue"] for i in inj if i["expect_issue"] in want and i["expect_issue"] in by_token.get(tok(i), set())}
+        self.assertEqual(caught, want)                                                          # moi loai cua de co it nhat mot loi chen bi bat
+
+
 if __name__ == "__main__":
     unittest.main()

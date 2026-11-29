@@ -102,7 +102,8 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build
 Mở job in ra ở cuối lệnh đầu. Trở lại cấu hình thường: `docker compose up -d`.
 
 ### Luật QC (bật/tắt và chỉnh ngưỡng)
-Có ba **bộ luật đặt tên** trong `configs/presets/`: `guideline_v1` (mặc định: chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
+Có bốn **bộ luật đặt tên** trong `configs/presets/`: `n2_04c` (**mặc định**, đúng yêu cầu đề N2-04C: nuScenes, chỉ bật 4 kiểm tra của đề: ít điểm LiDAR,
+kích thước phi lý, chồng box, hướng ngược), `guideline_v1` (chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
 tự đặt tắt sẵn), `guideline_plus` (cùng bảng kích thước nhưng bật thêm mọi kiểm tra của tool) và `nuscenes` (quy ước nuScenes, dùng cho demo
 và các số đo trên nuScenes Mini). Chọn ở đầu form "Luật đang áp dụng" hoặc khởi động bằng
 `--preset nuscenes`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.

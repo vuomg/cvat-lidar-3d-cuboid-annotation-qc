@@ -1,0 +1,24 @@
+{
+ "id": "n2_04c",
+ "name": "N2-04C (đề tài)",
+ "desc": "Đúng yêu cầu đề N2-04C trên dữ liệu nuScenes: chỉ bật 4 kiểm tra của đề: quá ít điểm LiDAR, kích thước phi lý theo class, cuboid chồng nhau, hướng ngược chiều di chuyển. Các kiểm tra mở rộng tắt sẵn, bật thêm được trong form.",
+ "profile": "profile_nuscenes.json",
+ "config": "config_nuscenes.json",
+ "frame": {
+  "name": "nuScenes (ego)",
+  "origin": "Giữa trục sau, ngang mặt đất",
+  "axes": "x trước, y trái, z lên",
+  "front_axis": "+x",
+  "ground_z": 0.0,
+  "note": "Nhãn nuScenes ghi trong hệ ego (x về phía trước)."
+ },
+ "disabled": [
+  "BOX_OFFSET",
+  "TRACK_SIZE_DRIFT",
+  "YAW_JUMP",
+  "IMPLAUSIBLE_MOTION",
+  "LONG_OCCLUSION",
+  "OUT_OF_SCOPE",
+  "BOX_GROUND"
+ ]
+}

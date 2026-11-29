@@ -115,7 +115,7 @@ class TestFrameRules(Restore):
             rl.clean_frame([], rl.DEFAULT_FRAME)
 
     def test_preset_frames(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         self.assertEqual(svc.ruleset.frame, {"front_axis": "-y", "ground_z": -1.72})
         self.assertEqual(svc.convention()["frame_front_deg"], -90.0)
         self.assertEqual(svc.frame_info["name"], "VF LiDAR")
@@ -124,7 +124,7 @@ class TestFrameRules(Restore):
         self.assertEqual(svc.convention()["frame_front_deg"], 0.0)
 
     def test_edit_marks_modified_changes_id_and_resets(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         base = svc.ruleset.rules_id()
         svc.ruleset.set({}, sorted(svc.ruleset.default_disabled), save=False, frame={"front_axis": "+x"})
         self.assertTrue(svc.ruleset.modified)
@@ -135,13 +135,13 @@ class TestFrameRules(Restore):
         self.assertEqual(svc.ruleset.rules_id(), base)
 
     def test_frame_none_keeps_current_frame(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         svc.ruleset.set({}, sorted(svc.ruleset.default_disabled), save=False, frame={"ground_z": -1.5})
         svc.ruleset.set({}, sorted(svc.ruleset.default_disabled), save=False)          # client cu khong gui frame
         self.assertEqual(svc.ruleset.frame["ground_z"], -1.5)
 
     def test_invalid_frame_changes_nothing(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         before = (svc.ruleset.rules_id(), dict(svc.ruleset.frame))
         with self.assertRaises(ValueError):
             svc.ruleset.set({}, [], save=False, frame={"front_axis": "q"})
@@ -150,7 +150,7 @@ class TestFrameRules(Restore):
     def test_persists_only_the_diff_and_survives_restart(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
-            svc = qs.QcService(None, rules_file=path)
+            svc = qs.QcService(None, rules_file=path, preset="guideline_v1")
             svc.ruleset.set({}, sorted(svc.ruleset.default_disabled), frame={"front_axis": "+y"})
             with open(path, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["frame"], {"front_axis": "+y"})
@@ -159,7 +159,7 @@ class TestFrameRules(Restore):
             self.assertEqual(svc2.convention()["frame_front_deg"], 90.0)
 
     def test_switching_preset_resets_frame_edit(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         svc.ruleset.set({}, sorted(svc.ruleset.default_disabled), save=False, frame={"front_axis": "+y"})
         svc.select_preset("guideline_v1")
         self.assertEqual(svc.ruleset.frame["front_axis"], "-y")

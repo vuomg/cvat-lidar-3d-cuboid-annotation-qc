@@ -85,7 +85,7 @@ ORDERED = [("OVERLAP_WARN_IOU", "OVERLAP_ERR_IOU"), ("FIT_MIN_SHIFT", "FIT_ERR_S
 
 
 PRESET_DIR = paths.CONFIGS / "presets"
-DEFAULT_PRESET = "guideline_v1"
+DEFAULT_PRESET = "n2_04c"      # dung yeu cau de tai N2-04C (nuScenes, 4 kiem tra cua de)
 
 
 def load_presets(directory=None):

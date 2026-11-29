@@ -285,7 +285,7 @@ class TestHttpRules(ServerCase, Restore):
 
     def test_preset_switch_over_http(self):
         base = self.http.call("GET", "/rules")[1]
-        self.assertEqual({p["id"] for p in base["presets"]}, {"guideline_v1", "guideline_plus", "nuscenes"})
+        self.assertEqual({p["id"] for p in base["presets"]}, {"guideline_v1", "guideline_plus", "nuscenes", "n2_04c"})
         self.assertEqual(self.http.call("PUT", "/rules", {"preset": "nuscenes"}, token=None)[0], 401)
         code, out, _ = self.http.call("PUT", "/rules", {"preset": "nuscenes"})
         self.assertEqual((code, out["preset"], out["size_source"]), (200, "nuscenes", "data"))
@@ -305,14 +305,26 @@ class TestHttpRules(ServerCase, Restore):
 class TestPresets(Restore):
     def test_both_presets_exist_and_point_to_real_files(self):
         pre = rl.load_presets()
-        self.assertEqual(set(pre), {"guideline_v1", "guideline_plus", "nuscenes"})
+        self.assertEqual(set(pre), {"guideline_v1", "guideline_plus", "nuscenes", "n2_04c"})
         for p in pre.values():
             self.assertTrue((paths.CONFIGS / p["profile"]).exists(), p["profile"])
             self.assertTrue((paths.CONFIGS / p["config"]).exists(), p["config"])
             self.assertTrue(p["name"] and p["desc"])
 
-    def test_default_is_guideline_v1(self):
+    def test_default_is_the_topic_preset(self):
+        """Mac dinh bam dung de tai N2-04C: nuScenes + dung 4 kiem tra cua de."""
         svc = qs.QcService(None)
+        self.assertEqual(svc.preset_id, "n2_04c")
+        self.assertEqual(rl.DEFAULT_PRESET, "n2_04c")
+        self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("data", False))
+        self.assertEqual(svc.profile_name, "profile_nuscenes.json")
+        on = set(rl.CHECKS) - svc.ruleset.disabled
+        self.assertEqual(on, {"LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED"})     # it diem, kich thuoc, chong nhau, huong nguoc
+        self.assertEqual(svc.ruleset.frame, {"front_axis": "+x", "ground_z": 0.0})
+        self.assertFalse(svc.ruleset.modified)
+
+    def test_guideline_v1_is_still_available(self):
+        svc = qs.QcService(None, preset="guideline_v1")
         self.assertEqual(svc.preset_id, "guideline_v1")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("guideline", True))
         self.assertEqual(svc.profile_name, "profile.json")
@@ -323,7 +335,7 @@ class TestPresets(Restore):
         self.assertEqual(svc.profile_name, "profile_nuscenes.json")
 
     def test_switch_restores_every_parameter_and_changes_rules_id(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         a = svc.ruleset.rules_id()
         svc.select_preset("nuscenes")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("data", False))
@@ -334,7 +346,7 @@ class TestPresets(Restore):
         self.assertNotEqual(a, b)
 
     def test_switch_drops_edits_and_disabled_checkers(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         svc.ruleset.set({"YAW_JUMP_DEG": 30}, ["OVERLAP"], save=False)
         svc.select_preset("nuscenes")
         self.assertFalse(svc.ruleset.modified)
@@ -343,7 +355,7 @@ class TestPresets(Restore):
         self.assertEqual(qc.YAW_JUMP_DEG, svc.ruleset.defaults["YAW_JUMP_DEG"])
 
     def test_unknown_preset_changes_nothing(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         before = svc.ruleset.rules_id()
         with self.assertRaises(ValueError):
             svc.select_preset("khong-co")
@@ -379,7 +391,7 @@ class TestPresets(Restore):
             self.assertEqual(qs.QcService(None, rules_file=path).preset_id, "nuscenes")
 
     def test_strict_preset_turns_off_exactly_the_non_guideline_checks(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         self.assertEqual(svc.preset_id, "guideline_v1")
         want = {c for c, src in rl.CHECK_SOURCE.items() if src != "guideline"}
         self.assertEqual(want, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "IMPLAUSIBLE_MOTION"})
@@ -392,12 +404,12 @@ class TestPresets(Restore):
         self.assertEqual(svc.ruleset.disabled, set())
         self.assertEqual((qc.SIZE_SOURCE, qc.TRACK_SIZE_TOL), ("guideline", 0.05))
         self.assertEqual(svc.profile_name, "profile.json")
-        self.assertNotEqual(svc.ruleset.rules_id(), qs.QcService(None).ruleset.rules_id())
+        self.assertNotEqual(svc.ruleset.rules_id(), qs.QcService(None, preset="guideline_v1").ruleset.rules_id())
 
     def test_toggling_a_default_off_check_marks_modified_and_survives_restart(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
-            svc = qs.QcService(None, rules_file=path)
+            svc = qs.QcService(None, rules_file=path, preset="guideline_v1")
             base = svc.ruleset.rules_id()
             svc.ruleset.set({}, sorted(svc.ruleset.default_disabled - {"LOW_LIDAR_PTS"}))      # bat lai LOW_LIDAR_PTS
             self.assertTrue(svc.ruleset.modified)
@@ -422,7 +434,7 @@ class TestPresets(Restore):
             self.assertEqual(svc.ruleset.disabled, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "IMPLAUSIBLE_MOTION"})
 
     def test_switching_preset_resets_to_that_presets_default_toggles(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         svc.select_preset("guideline_plus")
         self.assertEqual(qc.DISABLED_CHECKS, set())
         svc.select_preset("guideline_v1")
@@ -446,13 +458,13 @@ class TestPresets(Restore):
     def test_every_check_has_a_source_and_label(self):
         self.assertEqual(set(rl.CHECK_SOURCE), set(rl.CHECKS))
         self.assertTrue(set(rl.CHECK_SOURCE.values()) <= set(rl.SOURCE_LABEL))
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         for c in qs.describe_rules(svc)["checks"]:
             self.assertEqual(c["source"], rl.CHECK_SOURCE[c["id"]])
             self.assertTrue(c["source_label"])
 
     def test_note_tag_carries_preset_id(self):
-        svc = qs.QcService(None)
+        svc = qs.QcService(None, preset="guideline_v1")
         for n in range(3):
             svc.cache.put("j", n, 10, pts(n))
         res = svc.run({"job": "j", "annotations": json.loads(json.dumps(ANN)), "labels": LABELS, "frame_names": ["a", "b", "c"]})

@@ -11,7 +11,25 @@ nhau hoặc quá ít điểm, gợi ý sửa, và dùng trực tiếp trong CVAT
 **Cài đặt và chạy:** xem [`SETUP.md`](SETUP.md). **Guideline:** [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md). **Trạng thái:** chạy được từ đầu đến cuối trên CVAT 2.81.1 và nuScenes Mini;
 chưa có pilot với annotator thật (xem [Giới hạn](#giới-hạn-quan-trọng)).
 
-## 5 checker
+## Đúng yêu cầu đề tài N2-04C
+
+Đề yêu cầu *"đánh dấu cuboid có quá ít điểm LiDAR bên trong, kích thước phi lý theo class, cuboid chồng nhau, hướng ngược chiều di chuyển"*,
+trên **dữ liệu nuScenes**, đo bằng **số vòng bị trả lại** và **IoU 3D** trước/sau khi dùng tool (baseline → pilot). Bộ luật **mặc định `n2_04c`** của repo
+bật đúng bốn kiểm tra đó:
+
+| Yêu cầu của đề | Checker mặc định |
+|---|---|
+| Quá ít điểm LiDAR bên trong | `LOW_LIDAR_PTS` |
+| Kích thước phi lý theo class | `BAD_SIZE` |
+| Cuboid chồng nhau | `OVERLAP` |
+| Hướng ngược chiều di chuyển | `HEADING_REVERSED` (cần ego pose, nuScenes có sẵn) |
+
+Các kiểm tra còn lại bên dưới (`BOX_OFFSET`, khóa kích thước theo track, yaw nhảy, phạm vi, che quá lâu, đáy chạm đất, vận tốc) là **phần mở rộng**,
+tắt sẵn trong bộ mặc định và bật thêm được trong form "Luật đang áp dụng". Bộ `guideline_v1` / `guideline_plus` (bảng kích thước theo guideline docx)
+và hệ trục riêng của dữ liệu VinFast là **tùy chọn ngoài phạm vi của đề**; việc xử lý dữ liệu VinFast do nhóm làm riêng.
+Hai chỉ số của đề (vòng bị trả lại, IoU 3D) cần pilot thật theo [`docs/PILOT.md`](docs/PILOT.md); **chưa có số đo.**
+
+## Các checker
 
 | Issue | Phát hiện |
 |---|---|
@@ -19,7 +37,7 @@ chưa có pilot với annotator thật (xem [Giới hạn](#giới-hạn-quan-tr
 | `BAD_SIZE` | Kích thước ngoài khoảng P1–P99 của class (hoặc khoảng định sẵn khi ít mẫu) |
 | `OVERLAP` | IoU 3D hoặc tỉ lệ chứa nhau vượt ngưỡng (có danh sách cặp class hợp lệ, ví dụ người + xe đạp) |
 | `HEADING_REVERSED` | Hướng box lệch ≥ 120° so với hướng di chuyển (cần ego pose) |
-| `BOX_OFFSET` | Dịch box ±1,5 m thấy chỗ chứa nhiều điểm hơn hẳn, bỏ điểm của box khác và vật dài như tường (cần numpy) |
+| `BOX_OFFSET` (mở rộng) | Dịch box ±1,5 m thấy chỗ chứa nhiều điểm hơn hẳn, bỏ điểm của box khác và vật dài như tường (cần numpy) |
 
 Mỗi cờ có mức `ERROR` / `WARNING`, ghi chú lý do và (nếu có) **gợi ý sửa**: lật hướng, kích thước theo trung vị của track hoặc
 của class, dịch box.
