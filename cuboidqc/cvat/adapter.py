@@ -30,6 +30,7 @@ CONVENTION = {
     "scale_order": "lwh",    # sx, sy, sz tuong ung (l, w, h)
     "yaw_offset": 0.0,       # yaw_noi_bo = rz + yaw_offset
     "yaw_sign": 1.0,         # +1: rz tang nguoc chieu kim dong ho (theo +z len)
+    "frame_front_deg": 0.0,  # goc cua MUI XE trong he cam bien (x truoc: 0; y trai: 90; y sau / mui xe -y: -90; x sau: 180)
 }
 
 
@@ -53,6 +54,16 @@ def rotate(q, v):
     return [v[0] + 2 * (w * cx + y * cz - z * cy),
             v[1] + 2 * (w * cy + z * cx - x * cz),
             v[2] + 2 * (w * cz + x * cy - y * cx)]
+
+
+def sensor_to_vehicle(t, rotation, front_deg):
+    """Doi vi tri / huong tu he cam bien sang he xe (x ve phia truoc, y trai): xoay -front_deg quanh z.
+    VD VF LiDAR (mui xe -y, front_deg = -90): vat o (0, -10) -> (10, 0), nghia la 10 m phia truoc xe."""
+    if not front_deg:
+        return t, rotation
+    phi = math.radians(front_deg)
+    c, s = math.cos(-phi), math.sin(-phi)
+    return [c * t[0] - s * t[1], s * t[0] + c * t[1], t[2]], qmul(quat_from_yaw(-phi), rotation)
 
 
 def box_to_points(translation, size_wlh, yaw, convention=None):
@@ -139,7 +150,8 @@ def load_job(annotations, labels, frames=None, convention=None):
         if kind == "track":
             by_track.setdefault(tid, []).append(a)
         if have_ego:
-            gt, gq = to_global(t, a["rotation"], meta["ego_translation"], meta["ego_rotation"])
+            et, eq = sensor_to_vehicle(t, a["rotation"], (convention or CONVENTION).get("frame_front_deg", 0.0))
+            gt, gq = to_global(et, eq, meta["ego_translation"], meta["ego_rotation"])
             anns_g.append(dict(a, translation=gt, rotation=gq))
     for tid, lst in by_track.items():       # prev / next theo thu tu frame trong track
         lst.sort(key=lambda x: refs[x["token"]]["frame"])

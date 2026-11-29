@@ -3,5 +3,13 @@
  "name": "nuScenes (demo / đánh giá)",
  "desc": "Quy ước nuScenes: kích thước theo thống kê dữ liệu, người và xe 2 bánh là hai box riêng. Dùng cho demo và các số đo đã công bố trên nuScenes Mini.",
  "profile": "profile_nuscenes.json",
- "config": "config_nuscenes.json"
+ "config": "config_nuscenes.json",
+ "frame": {
+  "name": "nuScenes (ego)",
+  "origin": "Giữa trục sau, ngang mặt đất",
+  "axes": "x trước, y trái, z lên",
+  "front_axis": "+x",
+  "ground_z": 0.0,
+  "note": "Nhãn nuScenes ghi trong hệ ego; dùng cho demo và các số đo trên nuScenes Mini."
+ }
 }

@@ -25,6 +25,7 @@ from collections import Counter, OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from cuboidqc.cvat import adapter as ca
 from cuboidqc.cvat import runner as cq
 from cuboidqc import paths
 from cuboidqc.core import guideline, pcdio as pcdio
@@ -78,6 +79,8 @@ class QcService:
         self.presets = rulemod.load_presets()
         self.preset_id = ""
         self.preset_disabled = []
+        self.preset_frame = None
+        self.frame_info = {}
         # bo luat dat ten (profile + config di cung nhau); da luu o rules_file thi uu tien lua chon cuoc truoc
         self.ruleset = rulemod.RuleSet(rules_file, autoload=False)
         saved = self.ruleset.peek()
@@ -85,7 +88,7 @@ class QcService:
         pid = preset or (keep if not profile else None) or (rulemod.DEFAULT_PRESET if not profile else None)
         if pid:
             self._apply_preset(pid)
-        self.ruleset.rebase_silent(self.preset_id, self.preset_disabled)    # mac dinh = trang thai sau khi ap bo luat
+        self.ruleset.rebase_silent(self.preset_id, self.preset_disabled, self.preset_frame)    # mac dinh = trang thai sau khi ap bo luat
         self.ruleset.load_overrides(saved if saved.get("preset", "") == self.preset_id else {})
         self.meta = {f["name"]: f for f in meta["frames"]} if meta else {}
         self.coords = coords
@@ -102,11 +105,17 @@ class QcService:
         self.profile = _load_json(str(paths.CONFIGS / p["profile"]))
         self.profile_name, self.config_name, self.preset_id = p["profile"], p.get("config", ""), pid
         self.preset_disabled = [c for c in p.get("disabled", []) if c in rulemod.CHECKS]
+        self.preset_frame = {k: p["frame"][k] for k in rulemod.DEFAULT_FRAME if k in (p.get("frame") or {})} or None
+        self.frame_info = {k: v for k, v in (p.get("frame") or {}).items() if k not in rulemod.DEFAULT_FRAME}   # mo ta: ten, goc, truc, ghi chu
+
+    def convention(self):
+        """Quy uoc cuboid CVAT kem chieu cua mui xe trong he cam bien (theo thiet lap "He toa do")."""
+        return dict(ca.CONVENTION, frame_front_deg=rulemod.FRONT_ANGLE[self.ruleset.frame["front_axis"]])
 
     def select_preset(self, pid):
         with self.ruleset.lock:
             self._apply_preset(pid)
-            self.ruleset.rebase(pid, self.preset_disabled)
+            self.ruleset.rebase(pid, self.preset_disabled, self.preset_frame)
 
     # ---- khung thoi gian / ego pose
     def build_frames(self, names):
@@ -188,7 +197,8 @@ class QcService:
         attr_ids = {(l["name"], a["name"]): a["id"] for l in labels for a in l.get("attributes", [])}
         id2label = {v: k for k, v in label_ids.items()}
         frames = self.build_frames(names)
-        result = cq.analyze_job(annotations, id2label, frames, lambda i: self.cache.get(job, i), self.profile)
+        result = cq.analyze_job(annotations, id2label, frames, lambda i: self.cache.get(job, i), self.profile,
+                                convention=self.convention())
         flagged = cq.summarize(result)
         apply = bool(req.get("apply"))
         plan = cq.plan_writeback(annotations, result, label_ids, attr_ids, apply=apply, apply_policy=policy,
@@ -264,6 +274,8 @@ def describe_rules(service, profile_name="", config_name=""):
         "profile": profile_name, "config": config_name, "size_source": src, "rider_inside_box": q.RIDER_INSIDE_BOX,
         "has_ego_pose": has_pose, "coords": service.coords, "profile_meta": service.profile.get("meta", {}),
         "rules_id": service.ruleset.rules_id(), "modified": service.ruleset.modified,
+        "frame": dict(service.frame_info, **service.ruleset.frame, defaults=service.ruleset.frame_defaults,
+                      options=list(rulemod.FRONT_ANGLE), ground_range=list(rulemod.GROUND_Z_RANGE)),
         "preset": service.preset_id,
         "presets": [{"id": p["id"], "name": p["name"], "desc": p.get("desc", "")} for p in service.presets.values()],
         "values": rulemod.current_values(), "disabled": sorted(service.ruleset.disabled), "editable": service.ruleset.spec(),
@@ -379,7 +391,7 @@ def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
                         elif req.get("reset"):
                             service.ruleset.reset()
                         else:
-                            service.ruleset.set(req.get("values", {}), req.get("disabled", []))
+                            service.ruleset.set(req.get("values", {}), req.get("disabled", []), frame=req.get("frame"))
                     except ValueError as e:                      # loi nhap lieu: tra thong bao gon cho nguoi dung
                         return self._send(400, {"error": str(e)})
                     self._send(200, describe_rules(service, service.profile_name, service.config_name))

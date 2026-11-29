@@ -133,7 +133,7 @@ class TestRuleSet(Restore):
             r.set({"YAW_JUMP_DEG": 30}, ["OVERLAP"])
             with open(path, encoding="utf-8") as f:
                 saved = json.load(f)
-            self.assertEqual(saved, {"preset": "", "values": {"YAW_JUMP_DEG": 30.0}, "toggled": ["OVERLAP"]})
+            self.assertEqual(saved, {"preset": "", "values": {"YAW_JUMP_DEG": 30.0}, "toggled": ["OVERLAP"], "frame": {}})
             qc.YAW_JUMP_DEG = 60
             qc.DISABLED_CHECKS = set()
             r2 = rl.RuleSet(path)                                           # "khoi dong lai server"
@@ -374,7 +374,7 @@ class TestPresets(Restore):
             svc.ruleset.set({"YAW_JUMP_DEG": 30}, [])
             svc.ruleset.reset()
             with open(path, encoding="utf-8") as f:
-                self.assertEqual(json.load(f), {"preset": "nuscenes", "values": {}, "toggled": []})
+                self.assertEqual(json.load(f), {"preset": "nuscenes", "values": {}, "toggled": [], "frame": {}})
             self.assertEqual(qs.QcService(None, rules_file=path).preset_id, "nuscenes")
 
     def test_strict_preset_turns_off_exactly_the_non_guideline_checks(self):

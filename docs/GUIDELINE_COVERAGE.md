@@ -72,6 +72,14 @@ người và xe 2 bánh nếu cờ ở người đi bộ quá nhiều.
 - **Sơ đồ trục cảm biến (ảnh 1):** là sơ đồ kiểu nuScenes (LiDAR: x sang phải xe, y về phía trước). Dữ liệu VinFast của nhóm có thể quy ước trục khác. Tool chỉ dùng tâm/kích thước/yaw của cuboid CVAT và khoảng cách đến xe, **không** dựa vào trục LiDAR, nên không bị ảnh hưởng, **trừ khi** nạp ego pose (`--meta`): khi đó cần khai báo đúng quy ước trục (`yaw_offset`, `yaw_sign` trong `CVAT_CALIBRATION.md`). Chưa có ego pose VinFast để kiểm.
 - Dữ liệu và số đo nuScenes (bộ luật `nuscenes`) chỉ để tái lập kết quả đã công bố và để thử tool, **không** dùng để suy ra chất lượng của dữ liệu VinFast.
 
+## Hệ tọa độ cảm biến (có thiết lập)
+Mỗi bộ luật mang một hệ tọa độ mặc định, chỉnh được trong form "Luật đang áp dụng": **VF LiDAR** (`guideline_v1`: gốc ở tâm LiDAR 40 tia trên nóc,
+x trái, y sau, z lên, mũi xe hướng **-y**, mặt đất z ≈ -1,72 m, theo slide "Mỗi bộ dữ liệu chọn gốc và trục riêng", guideline Bài 5) và **nuScenes ego** (`nuscenes`).
+Thiết lập "mũi xe hướng về trục" chỉ dùng để xoay vị trí và hướng về hệ xe (x về phía trước) **trước khi ghép ego pose**; vì vậy nó chỉ ảnh hưởng
+`HEADING_REVERSED` khi job có ego pose. Nếu đặt sai, xe đỗ ven đường có thể bị báo "hướng ngược" (đã có test tái hiện). Điểm LiDAR, `BOX_OFFSET`,
+khoảng cách, kích thước và yaw nhảy giữ nguyên hệ cảm biến. Độ cao mặt đất mới là thông tin, sẽ dùng cho kiểm đáy box chạm đất (chưa làm).
+**Chưa kiểm** trên dữ liệu VinFast thật (cần ego pose thật và một xe có đầu xe rõ).
+
 ## Bằng chứng thật đầu tiên (job 2876)
 Cờ `BAD_SIZE` trên đối tượng #13 ("Bus" dài 4,53 m, rộng 1,92 m, cao 1,44 m) **đúng**: người gán nhãn xác nhận đã gán nhầm class (đó là Car).
 Đây mới là **một mẫu**, chưa đủ để nói độ chính xác chung. Gợi ý sửa cho trường hợp này là "kiểm tra lại class" (không kéo box về kích thước xe buýt).

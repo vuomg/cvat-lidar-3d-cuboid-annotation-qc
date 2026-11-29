@@ -10,5 +10,13 @@
   "OVERLAP",
   "YAW_JUMP",
   "IMPLAUSIBLE_MOTION"
- ]
+ ],
+ "frame": {
+  "name": "VF LiDAR",
+  "origin": "Tâm LiDAR 40 tia trên nóc xe",
+  "axes": "x trái, y sau, z lên",
+  "front_axis": "-y",
+  "ground_z": -1.72,
+  "note": "Theo slide 'Mỗi bộ dữ liệu chọn gốc và trục riêng' (guideline Bài 5): mũi xe hướng -y, mặt đất z ≈ -1,72 m. Chưa kiểm trên dữ liệu thật."
+ }
 }

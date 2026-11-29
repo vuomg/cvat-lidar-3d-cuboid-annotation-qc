@@ -35,14 +35,14 @@ FIXED_IOU = 0.7          # box loi da duoc coi la 'sua xong' neu IoU 3D co huong
 
 
 # ------------------------------------------------------------------ phan tich (thuan, khong can CVAT)
-def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile):
+def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile, convention=None):
     """Chay toan bo checker tren annotation cua mot job.
 
     points_by_frame : {frame_index: mang Nx3 (he ego)} hoac callable(frame_index)
     profile         : dict / duong dan profile.json (qcprofile)
     Tra dict: rows, sugg ({(token, issue): fix, da doi sang he ego}), job (ket qua cvat_adapter.load_job)
     """
-    job = ca.load_job(annotations, labels_by_id, frames)
+    job = ca.load_job(annotations, labels_by_id, frames, convention=convention)
     ranges, expect, medians = qcprofile.load(profile)
     if qc.SIZE_SOURCE == "guideline":               # sua configs/guideline.json co hieu luc ngay, khong can sinh lai profile
         for cat, (_dims, src) in list(ranges.items()):

@@ -77,8 +77,13 @@ MUTATIONS = [
     ("cuboidqc/server/app.py", "return origin is None or origin.startswith((\"chrome-extension://\", \"moz-extension://\"))", "return True", "no-auth: nhan ca Origin cua trang web"),
     ("cuboidqc/core/rules.py", "return self.disabled != self.default_disabled or current_values() != self.defaults", "return bool(self.disabled) or current_values() != self.defaults", "bo luat: checker tat san bi coi la da chinh"),
     ("cuboidqc/core/rules.py", "sorted(self.default_disabled ^ toggled)", "sorted(toggled)", "bo luat: nap lai file bo qua checker tat san cua bo luat"),
-    ("cuboidqc/server/app.py", "self.ruleset.rebase(pid, self.preset_disabled)", "self.ruleset.rebase(pid)", "bo luat: doi bo luat khong ap checker tat san"),
+    ("cuboidqc/server/app.py", "self.ruleset.rebase(pid, self.preset_disabled, self.preset_frame)", "self.ruleset.rebase(pid, (), self.preset_frame)", "bo luat: doi bo luat khong ap checker tat san"),
     ("cuboidqc/core/fixes.py", "        if fit:             #", "        if False:             #", "box khop class khac van bi goi y keo ve kich thuoc class hien tai"),
+    ("cuboidqc/cvat/adapter.py", "qmul(quat_from_yaw(-phi), rotation)", "rotation", "he toa do: khong xoay huong sang he xe"),
+    ("cuboidqc/cvat/adapter.py", "c, s = math.cos(-phi), math.sin(-phi)", "c, s = math.cos(phi), math.sin(phi)", "he toa do: xoay vi tri sai chieu"),
+    ("cuboidqc/server/app.py", "frame_front_deg=rulemod.FRONT_ANGLE[self.ruleset.frame[\"front_axis\"]])", "frame_front_deg=0.0)", "he toa do: bo qua thiet lap mui xe"),
+    ("cuboidqc/cvat/runner.py", "job = ca.load_job(annotations, labels_by_id, frames, convention=convention)", "job = ca.load_job(annotations, labels_by_id, frames)", "he toa do: runner khong truyen quy uoc"),
+    ("cuboidqc/core/rules.py", "if out[\"front_axis\"] not in FRONT_ANGLE:", "if False:", "he toa do: chap nhan truc mui xe khong hop le"),
 ]
 
 

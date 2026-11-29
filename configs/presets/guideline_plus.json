@@ -4,5 +4,13 @@
  "desc": "Cùng bảng kích thước và ngưỡng của Guideline V1, nhưng bật thêm mọi checker của tool: ít điểm LiDAR, box lệch khỏi điểm, chồng box, yaw nhảy, vận tốc vô lý. Các ngưỡng này do tool đặt, chưa được kiểm chứng (nhiều cờ có thể là báo nhầm).",
  "profile": "profile.json",
  "config": "config.json",
- "disabled": []
+ "disabled": [],
+ "frame": {
+  "name": "VF LiDAR",
+  "origin": "Tâm LiDAR 40 tia trên nóc xe",
+  "axes": "x trái, y sau, z lên",
+  "front_axis": "-y",
+  "ground_z": -1.72,
+  "note": "Theo slide 'Mỗi bộ dữ liệu chọn gốc và trục riêng' (guideline Bài 5): mũi xe hướng -y, mặt đất z ≈ -1,72 m. Chưa kiểm trên dữ liệu thật."
+ }
 }

@@ -218,6 +218,8 @@
     .foot .tx { flex: 1; font-size: 12px; color: var(--mut); line-height: 1.35; }
     .foot .tx b { color: var(--tx); }
     .rules { overflow: auto; flex: 1; padding: 4px 14px 12px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
+    .framebox { margin: 4px 0 8px; } .framebox .fld { grid-template-columns: 1fr 150px; } .framebox .fld input[type=number] { width: 150px; }
+    .framebox .fld select { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; max-width: 150px; }
     .presetbox { margin: 8px 0 4px; } .presetbox select { width: 100%; margin: 4px 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
     .presetbox .d { color: #b4bbc9; font-size: 12px; }
     .ridrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; font-size: 12.5px; }
@@ -354,7 +356,8 @@
   /** Ban nhap cua form luat: tach khoi state.rules cho den khi bam Luu. */
   function initDraft() {
     const R = state.rules;
-    state.draft = R ? { values: { ...R.values }, disabled: [...R.disabled] } : null;
+    state.draft = R ? { values: { ...R.values }, disabled: [...R.disabled],
+                        frame: R.frame ? { front_axis: R.frame.front_axis, ground_z: R.frame.ground_z } : null } : null;
     state.rulesMsg = ''; state.rulesErr = ''; state.confirmReset = false; state.pendingPreset = '';
   }
 
@@ -362,7 +365,8 @@
     const R = state.rules, d = state.draft;
     if (!R || !d) return false;
     return JSON.stringify(R.values) !== JSON.stringify(d.values) ||
-      JSON.stringify([...R.disabled].sort()) !== JSON.stringify([...d.disabled].sort());
+      JSON.stringify([...R.disabled].sort()) !== JSON.stringify([...d.disabled].sort()) ||
+      (!!R.frame && !!d.frame && (R.frame.front_axis !== d.frame.front_axis || R.frame.ground_z !== d.frame.ground_z));
   }
 
   async function saveRules(body) {
@@ -418,6 +422,27 @@
         h('i', {}, `${sp.min}–${sp.max}` + (changed ? ` · mặc định ${sp.default}` : '')));
     };
 
+    const F = R.frame, DF = D.frame;
+    const FRONT_TEXT = { '+x': '+x (x về phía trước)', '-x': '-x (x về phía sau)', '+y': '+y (y về phía trước)', '-y': '-y (y về phía sau)' };
+    const frameBox = F && DF ? h('div', { class: 'framebox' },
+      h('h4', {}, 'Hệ tọa độ cảm biến'),
+      h('div', { class: 'kv' },
+        F.name ? [h('span', {}, 'Hệ'), h('span', {}, F.name)] : null,
+        F.origin ? [h('span', {}, 'Gốc (0,0,0)'), h('span', {}, F.origin)] : null,
+        F.axes ? [h('span', {}, 'Trục'), h('span', {}, F.axes)] : null),
+      h('label', { class: 'fld' + (DF.front_axis !== F.defaults.front_axis ? ' chg' : '') },
+        h('span', {}, 'Mũi xe hướng về trục'),
+        h('select', { disabled: state.rulesBusy, onchange: (e) => { DF.front_axis = e.target.value; render(); } },
+          F.options.map((o) => h('option', { value: o, selected: DF.front_axis === o }, FRONT_TEXT[o] || o)))),
+      h('label', { class: 'fld' + (DF.ground_z !== F.defaults.ground_z ? ' chg' : '') },
+        h('span', {}, 'Độ cao mặt đất z (m)'),
+        h('input', { type: 'number', step: 'any', value: String(DF.ground_z), min: String(F.ground_range[0]), max: String(F.ground_range[1]),
+                     disabled: state.rulesBusy,
+                     onchange: (e) => { const n = Number(e.target.value); DF.ground_z = Number.isFinite(n) && e.target.value !== '' ? n : F.defaults.ground_z; render(); } }),
+        h('i', {}, `mặc định ${F.defaults.ground_z}`)),
+      h('div', { class: 'm' }, 'Chỉ ảnh hưởng HEADING_REVERSED khi job có ego pose. Kích thước, khoảng cách, yaw nhảy... không phụ thuộc hệ trục.'),
+      F.note ? h('div', { class: 'm', style: 'margin-top:4px' }, F.note) : null) : null;
+
     const presets = R.presets || [];
     const cur = presets.find((p) => p.id === R.preset);
     const pickPreset = (id) => {
@@ -443,6 +468,7 @@
       state.rulesErr ? h('div', { class: 'status err', style: 'padding:6px 0' }, state.rulesErr) : null,
       state.rulesMsg ? h('div', { class: 'status', style: 'padding:6px 0;color:var(--ok)' }, state.rulesMsg) : null,
 
+      frameBox,
       h('h4', {}, `Các kiểm tra (${R.checks.filter((c) => !isOff(c.id)).length}/${R.checks.length})`),
       R.checks.map((c) => {
         const off = isOff(c.id);
@@ -459,7 +485,7 @@
 
       h('div', { class: 'acts2' },
         h('button', { class: 'b write', disabled: !dirty || state.rulesBusy,
-                      onclick: () => saveRules({ values: D.values, disabled: D.disabled }) }, dirty ? 'Lưu luật' : 'Chưa có thay đổi'),
+                      onclick: () => saveRules({ values: D.values, disabled: D.disabled, frame: D.frame }) }, dirty ? 'Lưu luật' : 'Chưa có thay đổi'),
         dirty ? h('button', { class: 'b ghost', disabled: state.rulesBusy, onclick: () => { initDraft(); render(); } }, 'Hoàn tác') : null,
         R.modified ? (state.confirmReset ?
           h('button', { class: 'b warn', disabled: state.rulesBusy, onclick: () => saveRules({ reset: true }) }, 'Chắc chắn khôi phục?') :

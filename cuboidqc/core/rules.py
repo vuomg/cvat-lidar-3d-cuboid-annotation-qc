@@ -52,6 +52,30 @@ EDITABLE = {
     "MAX_OCCLUDED_FRAMES": ("LONG_OCCLUSION", "Số keyframe bị che tối đa", "int", 1, 40),
     "SCOPE_MARGIN_M": ("OUT_OF_SCOPE", "Dung sai phạm vi (m)", "float", 0.0, 20.0),
 }
+# He toa do cam bien: chieu cua MUI XE trong he cam bien (anh huong HEADING_REVERSED khi co ego pose) va do cao mat dat
+FRONT_ANGLE = {"+x": 0.0, "+y": 90.0, "-x": 180.0, "-y": -90.0}
+GROUND_Z_RANGE = (-10.0, 10.0)
+DEFAULT_FRAME = {"front_axis": "+x", "ground_z": 0.0}
+
+
+def clean_frame(frame, base):
+    """Hop le hoa {front_axis, ground_z}; khoa vang lay tu `base`. Nem ValueError neu sai."""
+    if frame is not None and not isinstance(frame, dict):
+        raise ValueError("Hệ tọa độ không hợp lệ")
+    out = dict(base)
+    for k, v in (frame or {}).items():
+        if k not in DEFAULT_FRAME:
+            raise ValueError("Tham số hệ tọa độ không được phép chỉnh: %s" % k)
+        out[k] = v
+    if out["front_axis"] not in FRONT_ANGLE:
+        raise ValueError("Mũi xe phải là một trong %s, nhận %r" % (", ".join(FRONT_ANGLE), out["front_axis"]))
+    z = out["ground_z"]
+    if isinstance(z, bool) or not isinstance(z, (int, float)) or not (GROUND_Z_RANGE[0] <= z <= GROUND_Z_RANGE[1]):
+        raise ValueError("Độ cao mặt đất phải là số trong [%g, %g] m" % GROUND_Z_RANGE)
+    out["ground_z"] = float(z)
+    return out
+
+
 # cap (nho, lon) phai thoa nho < lon
 ORDERED = [("OVERLAP_WARN_IOU", "OVERLAP_ERR_IOU"), ("FIT_MIN_SHIFT", "FIT_ERR_SHIFT"),
            ("TRACK_SIZE_TOL", "TRACK_SIZE_ERR"), ("YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG")]
@@ -120,6 +144,8 @@ class RuleSet:
         self.disabled = set()
         self.default_disabled = set()             # checker tat san theo bo luat (khong tinh la "da chinh")
         self.preset = ""                          # id bo luat dang dung ("" = tuy chinh, khong theo preset)
+        self.frame_defaults = dict(DEFAULT_FRAME)
+        self.frame = dict(DEFAULT_FRAME)
         qc.DISABLED_CHECKS = set()
         if autoload:
             self.load_overrides(self.peek())
@@ -138,39 +164,43 @@ class RuleSet:
         """d = noi dung file luu. `toggled` = cac checker bi doi trang thai so voi mac dinh cua bo luat."""
         if d:
             toggled = set(d.get("toggled", [])) & set(CHECKS)
-            self.set(d.get("values", {}), sorted(self.default_disabled ^ toggled), save=False)
+            self.set(d.get("values", {}), sorted(self.default_disabled ^ toggled), save=False, frame=d.get("frame"))
 
-    def rebase_silent(self, preset, default_disabled=()):
+    def rebase_silent(self, preset, default_disabled=(), frame=None):
         with self.lock:
             self.preset = preset
+            self.frame_defaults = clean_frame(frame, DEFAULT_FRAME)
+            self.frame = dict(self.frame_defaults)
             self.defaults = current_values()
             self.default_disabled = set(default_disabled)
             self.disabled = set(default_disabled)
             qc.DISABLED_CHECKS = set(default_disabled)
 
-    def rebase(self, preset, default_disabled=()):
+    def rebase(self, preset, default_disabled=(), frame=None):
         """Doi sang bo luat khac: mac dinh moi = gia tri qc hien tai (sau apply_config) va checker tat san cua bo luat;
         bo moi chinh sua cu."""
-        self.rebase_silent(preset, default_disabled)
+        self.rebase_silent(preset, default_disabled, frame)
         with self.lock:
             self._save()
 
-    def set(self, values, disabled, save=True):
+    def set(self, values, disabled, save=True, frame=None):
         """Dat luat = mac dinh + `values` (khoa nao vang thi ve mac dinh), checker tat = `disabled`."""
         with self.lock:
             base = dict(self.defaults)
             base.update(values or {})
             vals, dis = validate(base, disabled)
+            new_frame = clean_frame(frame, self.frame) if frame is not None else self.frame
             for k, v in vals.items():
                 setattr(qc, k, v)
             qc.DISABLED_CHECKS = set(dis)
             self.disabled = set(dis)
+            self.frame = new_frame
             if save:
                 self._save()
 
     def reset(self):
         with self.lock:
-            self.set({}, sorted(self.default_disabled), save=False)
+            self.set({}, sorted(self.default_disabled), save=False, frame=self.frame_defaults)
             if self.preset:
                 self._save()                      # van nho bo luat dang chon
             elif self.path and os.path.exists(self.path):
@@ -183,17 +213,19 @@ class RuleSet:
         d = os.path.dirname(os.path.abspath(self.path))
         fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"preset": self.preset, "values": diff, "toggled": sorted(self.disabled ^ self.default_disabled)}, f, indent=1)
+            fdiff = {k: v for k, v in self.frame.items() if v != self.frame_defaults[k]}
+            json.dump({"preset": self.preset, "values": diff, "toggled": sorted(self.disabled ^ self.default_disabled),
+                       "frame": fdiff}, f, indent=1)
         os.replace(tmp, self.path)
 
     @property
     def modified(self):
-        return self.disabled != self.default_disabled or current_values() != self.defaults
+        return self.disabled != self.default_disabled or current_values() != self.defaults or self.frame != self.frame_defaults
 
     def rules_id(self):
         """Hash cua moi thu anh huong ket qua: tham so chinh duoc, checker tat, nguon kich thuoc, bang guideline."""
         canon = {k: (v if isinstance(v, bool) else float(v)) for k, v in current_values().items()}   # 60 va 60.0 la mot
-        blob = json.dumps({"p": self.preset, "v": canon, "off": sorted(self.disabled), "src": qc.SIZE_SOURCE,
+        blob = json.dumps({"p": self.preset, "fr": self.frame, "v": canon, "off": sorted(self.disabled), "src": qc.SIZE_SOURCE,
                            "g": guideline.GUIDELINE_HASH}, sort_keys=True)
         return hashlib.sha1(blob.encode()).hexdigest()[:8]
 
