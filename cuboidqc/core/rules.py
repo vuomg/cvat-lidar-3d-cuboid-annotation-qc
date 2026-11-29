@@ -41,6 +41,7 @@ EDITABLE = {
     "RIDER_INSIDE_BOX": ("OVERLAP", "Người ngồi trên xe 2 bánh nằm trong box xe", "bool", None, None),
     "BAD_SIZE_REFERENCE_ONLY": ("BAD_SIZE", "Chỉ xét bảng kích thước ở keyframe chuẩn của track", "bool", None, None),
     "SIZE_LOCK_RIGID_ONLY": ("TRACK_SIZE_DRIFT", "Chỉ khóa kích thước cho vật cứng (xe, rào); bỏ qua người và xe 2 bánh", "bool", None, None),
+    "GROUND_AUTO": ("BOX_GROUND", "Tự ước lượng mặt đất từ điểm của từng frame (bỏ qua z thiết lập)", "bool", None, None),
     "GROUND_TOL_M": ("BOX_GROUND", "Sai lệch đáy box cho phép, cảnh báo (m)", "float", 0.05, 1.0),
     "GROUND_ERR_M": ("BOX_GROUND", "Sai lệch đáy box báo lỗi (m)", "float", 0.1, 2.0),
     "FIT_MIN_SHIFT": ("BOX_OFFSET", "Dịch tối thiểu để báo (m)", "float", 0.1, 3.0),

@@ -78,20 +78,20 @@ class TestLocalGround(Restore):
 class TestJudge(Restore):
     def test_touching_ground_is_ok(self):
         self.assertEqual(ground.judge_box(plane(), box(GZ), GZ)[0], "ok")
-        self.assertEqual(ground.judge_box(plane(), box(GZ + 0.15), GZ)[0], "ok")      # trong sai so 0.2 m
-        self.assertEqual(ground.judge_box(plane(), box(GZ - 0.15), GZ)[0], "ok")
+        self.assertEqual(ground.judge_box(plane(), box(GZ + 0.25), GZ)[0], "ok")      # trong sai so 0.3 m
+        self.assertEqual(ground.judge_box(plane(), box(GZ - 0.25), GZ)[0], "ok")
 
     def test_floating_warning_and_error(self):
-        sev, info = ground.judge_box(plane(), box(GZ + 0.3), GZ)
+        sev, info = ground.judge_box(plane(), box(GZ + 0.45), GZ)
         self.assertEqual(sev, "WARNING")
-        self.assertAlmostEqual(info["gap"], 0.3, places=2)
-        self.assertEqual(ground.judge_box(plane(), box(GZ + 0.7), GZ)[0], "ERROR")
+        self.assertAlmostEqual(info["gap"], 0.45, places=2)
+        self.assertEqual(ground.judge_box(plane(), box(GZ + 1.2), GZ)[0], "ERROR")
 
     def test_sunken_warning_and_error(self):
-        sev, info = ground.judge_box(plane(), box(GZ - 0.3), GZ)
+        sev, info = ground.judge_box(plane(), box(GZ - 0.45), GZ)
         self.assertEqual(sev, "WARNING")
         self.assertLess(info["gap"], 0)
-        self.assertEqual(ground.judge_box(plane(), box(GZ - 0.7), GZ)[0], "ERROR")
+        self.assertEqual(ground.judge_box(plane(), box(GZ - 1.2), GZ)[0], "ERROR")
 
     def test_tolerance_boundaries(self):
         self.assertEqual(ground.judge_box(plane(), box(GZ + qc.GROUND_TOL_M - 0.01), GZ)[0], "ok")
@@ -117,21 +117,22 @@ class TestRunChecks(Restore):
         self.assertEqual([r[1] for r in rows], ["float"])
         self.assertEqual(rows[0][3], "BOX_GROUND")
         self.assertIn("float", grounds)
-        self.assertEqual(stats, {"checked": 2, "skipped": 1})               # "far" nam ngoai vung co diem
+        self.assertEqual((stats["checked"], stats["skipped"]), (2, 1))       # "far" nam ngoai vung co diem
+        self.assertAlmostEqual(stats["auto_z"][0], GZ, places=2)           # z mat dat uoc luong tu point cloud
 
     def test_missing_point_cloud_is_not_counted(self):
         rows, grounds, stats = ground.run_checks(lambda s: None, [box(GZ)], ["vehicle.car"], GZ)
-        self.assertEqual((rows, grounds, stats), ([], {}, {"checked": 0, "skipped": 0}))
+        self.assertEqual((rows, grounds, stats), ([], {}, {"checked": 0, "skipped": 0, "auto_z": []}))
 
 
 class TestIntegration(Restore):
     LABELS = [{"id": 1, "name": "Car", "attributes": [{"id": 11, "name": "qc_issue"}, {"id": 12, "name": "qc_note"}]},
               {"id": 2, "name": "QC_SUGGESTION", "attributes": [{"id": 21, "name": "issue"}, {"id": 22, "name": "target"}, {"id": 23, "name": "note"}]}]
 
-    def _run(self, bottom_z, preset="guideline_v1", frame=None, disabled_extra=()):
+    def _run(self, bottom_z, preset="guideline_v1", frame=None, disabled_extra=(), values=None):
         svc = qs.QcService(None, preset=preset)
-        if frame or disabled_extra:
-            svc.ruleset.set({}, sorted(set(svc.ruleset.default_disabled) | set(disabled_extra)), save=False, frame=frame)
+        if frame or disabled_extra or values:
+            svc.ruleset.set(values or {}, sorted(set(svc.ruleset.default_disabled) | set(disabled_extra)), save=False, frame=frame)
         P = plane(extent=30.0)
         for n in range(2):
             svc.cache.put("j", n, 10, P)
@@ -145,7 +146,7 @@ class TestIntegration(Restore):
         return {i for it in res["items"] for i in it["issues"]}
 
     def test_default_rule_set_flags_a_floating_box_with_a_review_suggestion(self):
-        res = self._run(GZ + 0.6)
+        res = self._run(GZ + 1.2)
         self.assertIn("BOX_GROUND", self.issues(res))
         it = next(i for i in res["items"] if "BOX_GROUND" in i["issues"])
         self.assertEqual(it["severity"], "ERROR")
@@ -155,21 +156,73 @@ class TestIntegration(Restore):
     def test_box_on_the_ground_is_quiet(self):
         self.assertNotIn("BOX_GROUND", self.issues(self._run(GZ)))
 
-    def test_wrong_ground_height_skips_and_says_so(self):
-        res = self._run(GZ + 0.6, frame={"ground_z": 0.0})
+    def test_wrong_configured_height_is_corrected_by_the_estimate_and_reported(self):
+        res = self._run(GZ + 1.2, frame={"ground_z": 0.0})                   # z thiet lap sai (0 thay vi -1.72)
+        self.assertIn("BOX_GROUND", self.issues(res))                       # nho tu uoc luong mat dat tu point cloud
+        w = next(w for w in res["warnings"] if "ước lượng" in w)
+        self.assertIn("-1.72", w)                                           # noi cho nguoi dung z that cua du lieu
+        self.assertIn("Độ cao mặt đất", w)
+
+    def test_auto_off_uses_the_configured_height_when_it_is_right(self):
+        res = self._run(GZ + 1.2, values={"GROUND_AUTO": False})            # z thiet lap (-1.72 cua bo VF) dung: van bat duoc box lo lung
+        self.assertIn("BOX_GROUND", self.issues(res))
+        self.assertFalse(any("ước lượng" in w for w in res["warnings"]))
+
+    def test_auto_off_and_wrong_height_skips_instead_of_guessing(self):
+        res = self._run(GZ + 1.2, frame={"ground_z": 0.0}, values={"GROUND_AUTO": False})
         self.assertNotIn("BOX_GROUND", self.issues(res))
-        self.assertTrue(any("Độ cao mặt đất" in w for w in res["warnings"]))   # khong im lang: bao ro da bo qua
+        self.assertTrue(any("bỏ qua" in w and "Độ cao mặt đất" in w for w in res["warnings"]))   # khong im lang
 
     def test_can_be_switched_off_and_nuscenes_preset_has_it_off(self):
-        self.assertNotIn("BOX_GROUND", self.issues(self._run(GZ + 0.6, disabled_extra=["BOX_GROUND"])))
+        self.assertNotIn("BOX_GROUND", self.issues(self._run(GZ + 1.2, disabled_extra=["BOX_GROUND"])))
         self.assertIn("BOX_GROUND", qs.QcService(None, preset="nuscenes").ruleset.default_disabled)
         self.assertNotIn("BOX_GROUND", qs.QcService(None, preset="guideline_v1").ruleset.default_disabled)
 
     def test_threshold_is_editable_and_validated(self):
         with self.assertRaises(ValueError):
-            rl.validate({"GROUND_TOL_M": 0.6}, [])                          # nguong canh bao >= nguong loi (0.5)
-        vals, _ = rl.validate({"GROUND_TOL_M": 0.7, "GROUND_ERR_M": 1.0}, [])
-        self.assertEqual((vals["GROUND_TOL_M"], vals["GROUND_ERR_M"]), (0.7, 1.0))
+            rl.validate({"GROUND_TOL_M": 1.1}, [])                          # nguong canh bao >= nguong loi (1.0)
+        vals, _ = rl.validate({"GROUND_TOL_M": 0.7, "GROUND_ERR_M": 1.5}, [])
+        self.assertEqual((vals["GROUND_TOL_M"], vals["GROUND_ERR_M"]), (0.7, 1.5))
+
+
+class TestRealWorldScenario(Restore):
+    """Loi that tren job 2876: mat dat that o z=-2.9 (khong phai -1.72 nhu thiet lap), quanh box co diem 'tap' o z=-2.4.
+    Truoc day box nam DUNG dat bi bao 'chim 0.5 m'."""
+
+    def _scene(self):
+        P = plane(z=-2.9, extent=25.0)
+        ang = np.linspace(0, 2 * np.pi, 60, endpoint=False)
+        ring = np.column_stack([6.0 + 3.6 * np.cos(ang), 3.4 * np.sin(ang), np.full(60, -2.4)])       # thanh xe / bo duong quanh box
+        return np.vstack([P, ring])
+
+    def test_estimate_frame_ground_finds_the_real_layer(self):
+        self.assertAlmostEqual(ground.estimate_frame_ground(self._scene()), -2.9, delta=0.05)
+
+    def test_estimate_needs_enough_points(self):
+        self.assertIsNone(ground.estimate_frame_ground(np.zeros((50, 3))))
+
+    def test_estimate_ignores_objects_above_the_road(self):
+        rng = np.random.default_rng(4)
+        P = np.vstack([plane(z=GZ), np.column_stack([rng.uniform(-3, 3, 800), rng.uniform(-3, 3, 800), rng.uniform(GZ + 0.3, GZ + 1.8, 800)])])
+        self.assertAlmostEqual(ground.estimate_frame_ground(P), GZ, delta=0.05)
+
+    def test_wrong_prior_does_not_produce_a_false_sunk_flag(self):
+        sev, _ = ground.judge_box(self._scene(), box(-2.9, x=6.0), GZ)      # prior -1.72: mat dat that nam DUOI khung nhin
+        self.assertEqual(sev, "skip")
+
+    def test_with_the_estimated_prior_the_box_on_the_ground_is_fine(self):
+        P = self._scene()
+        prior = ground.estimate_frame_ground(P)
+        self.assertEqual(ground.judge_box(P, box(-2.9, x=6.0), prior)[0], "ok")
+        self.assertEqual(ground.judge_box(P, box(-2.9 + 1.3, x=6.0), prior)[0], "ERROR")      # va van bat duoc box lo lung that
+
+    def test_run_checks_uses_the_estimate_when_auto(self):
+        P = self._scene()
+        rows, _, stats = ground.run_checks(lambda s: P, [box(-2.9, x=6.0, token="ok")], ["vehicle.car"], GZ)
+        self.assertEqual((rows, stats["checked"], stats["skipped"]), ([], 1, 0))
+        qc.GROUND_AUTO = False
+        rows, _, stats = ground.run_checks(lambda s: P, [box(-2.9, x=6.0, token="ok")], ["vehicle.car"], GZ)
+        self.assertEqual((rows, stats["checked"], stats["skipped"]), ([], 0, 1))               # tat auto + z sai: bo qua, khong bao nham
 
 
 class TestConfigFiles(unittest.TestCase):

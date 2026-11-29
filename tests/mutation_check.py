@@ -88,9 +88,15 @@ MUTATIONS = [
     ("cuboidqc/core/ground.py", "return (\"ERROR\" if abs(gap) > qc.GROUND_ERR_M else \"WARNING\"), info", "return \"WARNING\", info", "day box: khong bao ERROR khi lech lon"),
     ("cuboidqc/core/ground.py", "bottom = a[\"translation\"][2] - a[\"size\"][2] / 2", "bottom = a[\"translation\"][2] + a[\"size\"][2] / 2", "day box: tinh nham day thanh dinh"),
     ("cuboidqc/core/ground.py", "np.percentile(low, 90) - np.percentile(low, 10) > qc.GROUND_FLAT_M", "np.percentile(low, 90) - np.percentile(low, 10) > 99", "day box: van ket luan tren mat dat gap ghenh"),
-    ("cuboidqc/core/ground.py", "(np.abs(P[:, 2] - prior_z) <= qc.GROUND_WINDOW_M)", "(np.abs(P[:, 2] - prior_z) <= 99)", "day box: khong loc diem dat theo do cao thiet lap"),
+    ("cuboidqc/core/ground.py", "np.abs(z_all - prior_z) <= qc.GROUND_WINDOW_M", "np.abs(z_all - prior_z) <= 99", "day box: khong loc diem dat theo do cao thiet lap"),
     ("cuboidqc/server/app.py", "qcrules.GROUND_Z = self.ruleset.frame[\"ground_z\"]", "pass", "day box: khong dung do cao mat dat da thiet lap"),
     ("cuboidqc/server/app.py", "gs[\"skipped\"] / total > 0.5", "gs[\"skipped\"] / total > 2", "day box: im lang khi bo qua phan lon box"),
+    ("cuboidqc/core/ground.py", "if int(np.sum(z_all < prior_z - qc.GROUND_WINDOW_M)) >= qc.GROUND_MIN_PTS:", "if False:", "day box: z thiet lap sai van doan mat dat (bao chim nham)"),
+    ("cuboidqc/core/ground.py", "        if qc.GROUND_AUTO:", "        if False:", "day box: khong uoc luong mat dat tu point cloud"),
+    ("cuboidqc/server/app.py", "if abs(zmed - qcrules.GROUND_Z) > 0.5:", "if abs(zmed - qcrules.GROUND_Z) > 99:", "day box: khong bao z mat dat thuc te khac thiet lap"),
+    ("cuboidqc/core/boxfit.py", "if res[\"above_best\"] >= qc.FIT_ABOVE_PTS and res[\"above_best\"] > 3 * res[\"above_cur\"] + 5:", "if False:", "box_offset: van bao khi cho de nghi dich toi nam duoi tuong"),
+    ("cuboidqc/core/boxfit.py", "above_best = int(((np.abs(ua - du) <= l / 2) & (np.abs(va - dv) <= w / 2)).sum())", "above_best = 0", "box_offset: khong dem diem cao hon noc o cho de nghi"),
+    ("cuboidqc/core/boxfit.py", "(P[:, 2] > top + 0.3)", "(P[:, 2] > top - 99)", "box_offset: dem ca diem cua chinh xe la ket cau cao"),
 ]
 
 

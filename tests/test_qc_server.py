@@ -342,7 +342,7 @@ class TestDemoThroughServer(unittest.TestCase):
         # 27 co goc + co theo guideline: 7 LONG_OCCLUSION, 2 YAW_JUMP va TRACK_SIZE_DRIFT. Box chen loi kich thuoc (x2) chua
         # nhieu diem hon box dung nen duoc chon lam keyframe chuan: khi do da so frame con lai bi bao lech (WARNING) - xem
         # docs/GUIDELINE_COVERAGE.md. Day la du lieu nuScenes (kich thuoc khong khoa theo track), khong phai du lieu cua nhom.
-        self.assertEqual(body["summary"]["flagged"], 73)
+        self.assertEqual(body["summary"]["flagged"], 67)          # 73 truoc khi BOX_OFFSET bo qua cho de nghi dich toi nam duoi ket cau cao (6 co, khong co co chen)
         self.assertEqual(body["warnings"], [])                       # co ego pose, du label, du point cloud
         # so voi cach tinh truc tiep
         res = cq.analyze_job(ann, {v: k for k, v in label_ids.items()}, meta["frames"],
@@ -351,7 +351,7 @@ class TestDemoThroughServer(unittest.TestCase):
         issues = {i for it in body["items"] for i in it["issues"]}
         self.assertEqual(issues, {"BAD_SIZE", "BOX_OFFSET", "HEADING_REVERSED", "LOW_LIDAR_PTS", "OVERLAP",
                                   "TRACK_SIZE_DRIFT", "YAW_JUMP", "LONG_OCCLUSION"})
-        self.assertEqual(body["stats"]["suggestions"], 55)       # 15 cu + goi y khoa kich thuoc cho cac frame lech keyframe chuan
+        self.assertEqual(body["stats"]["suggestions"], 49)       # 15 cu + goi y khoa kich thuoc cho cac frame lech keyframe chuan - 6 cua BOX_OFFSET bi loai
 
 
 if __name__ == "__main__":

@@ -70,7 +70,16 @@ def fit_box(a, P, owner=None, idx=None):
     # ngoai box nen thap.
     k_ = 1.0 + qc.FIT_COMPACT_REL
     big = int(((np.abs(u - du) <= l / 2 * k_) & (np.abs(v - dv) <= w / 2 * k_)).sum())
+    # Ket cau CAO hon noc box (tuong, nha): xe that thi phia tren noc gan nhu trong. Dem diem cao hon noc trong dau chan box
+    # o vi tri hien tai va o vi tri de nghi; vi tri de nghi nam duoi tuong thi box bi "keo" ve phia tuong.
+    top = cz + h / 2
+    ma = ((np.abs(P[:, 0] - cx) <= r) & (np.abs(P[:, 1] - cy) <= r) & (P[:, 2] > top + 0.3) & (P[:, 2] <= top + 4.0))
+    ua = (P[ma, 0] - cx) * c + (P[ma, 1] - cy) * s
+    va = -(P[ma, 0] - cx) * s + (P[ma, 1] - cy) * c
+    above_cur = int(((np.abs(ua) <= l / 2) & (np.abs(va) <= w / 2)).sum())
+    above_best = int(((np.abs(ua - du) <= l / 2) & (np.abs(va - dv) <= w / 2)).sum())
     return {"cur": cur, "best": best, "shift": float(dist[k]), "compact": best / max(big, 1),
+            "above_cur": above_cur, "above_best": above_best,
             "box": {"translation": [cx + du * c - dv * s, cy + du * s + dv * c, cz],
                     "size": [w, l, h], "yaw": yaw}}
 
@@ -95,6 +104,8 @@ def judge(res):
         return None
     if res["compact"] < qc.FIT_MIN_COMPACT:     # diem keo dai ra ngoai box: tuong / le duong, khong phai vat the
         return None
+    if res["above_best"] >= qc.FIT_ABOVE_PTS and res["above_best"] > 3 * res["above_cur"] + 5:
+        return None                             # cho de nghi dich toi nam duoi mot ket cau cao (tuong, nha), con vi tri hien tai thi khong
     if res["shift"] >= qc.FIT_ERR_SHIFT and best >= qc.FIT_ERR_GAIN * cur + 10:
         return "ERROR"
     return "WARNING"

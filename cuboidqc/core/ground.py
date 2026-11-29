@@ -1,8 +1,9 @@
 """Kiem tra DAY BOX CHAM DAT (guideline muc 3, 6, 7: day box tiep xuc mat duong, khong lo lung / chim).
 
-Cach lam: lay cac diem LiDAR trong mot VONG quanh chan box (bo cac diem trong box), chi giu diem co do cao gan do cao mat dat
-thiet lap (he toa do cua bo luat), uoc luong mat dat cuc bo bang trung vi cua nhom diem thap nhat, roi so voi do cao day box.
-Khong du bang chung (it diem dat, mat dat khong phang) thi BO QUA va dem lai, khong doan.
+Cach lam: lay cac diem LiDAR trong mot VONG quanh chan box (bo cac diem trong box), uoc luong mat dat cuc bo bang trung vi cua nhom
+diem thap nhat, roi so voi do cao day box. Do cao mat dat toan frame duoc UOC LUONG TU CHINH POINT CLOUD (GROUND_AUTO) thay vi tin
+z thiet lap, vi z thiet lap co the sai voi du lieu that. Khong du bang chung (it diem dat, mat dat khong phang, nhieu diem nam DUOI
+khung nhin = mat dat that o cho khac) thi BO QUA va dem lai, khong doan.
 Nguong cho phep (GROUND_TOL_M, GROUND_ERR_M) la cua tool: guideline chi noi "day cham duong".
 """
 import math
@@ -15,6 +16,26 @@ except ImportError:                      # pragma: no cover
 from cuboidqc.core import qc
 
 
+def estimate_frame_ground(P, radius=40.0, min_pts=200):
+    """Do cao mat dat cua ca frame: lop diem day nhat o nua DUOI cua do cao (mat duong chiem phan lon diem gan xe).
+    Tra z hoac None khi khong du diem / khong co lop dat ro rang."""
+    m = np.hypot(P[:, 0], P[:, 1]) <= radius
+    z = P[m, 2]
+    if len(z) < min_pts:
+        return None
+    lower = z[z <= np.median(z)]
+    edges = np.arange(lower.min(), lower.max() + 0.1, 0.1)
+    if len(edges) < 2:
+        return None
+    hist, edges = np.histogram(lower, bins=edges)
+    k = int(np.argmax(hist))
+    center = (edges[k] + edges[k + 1]) / 2
+    layer = lower[np.abs(lower - center) <= 0.15]
+    if len(layer) < max(50, int(0.05 * len(z))):                  # lop dat phai la mot phan dang ke cua frame
+        return None
+    return float(np.median(layer))
+
+
 def local_ground(P, a, prior_z):
     """Do cao mat dat quanh box `a` trong point cloud P (Nx>=3, cung he voi box), hoac None khi khong du bang chung.
     Tra (z_dat, so_diem_dung)."""
@@ -22,8 +43,11 @@ def local_ground(P, a, prior_z):
     w, l, _h = a["size"]
     r_in = math.hypot(w, l) / 2 + qc.GROUND_GAP_M              # ngoai chan box mot khoang nho
     d = np.hypot(P[:, 0] - cx, P[:, 1] - cy)
-    m = (d >= r_in) & (d <= r_in + qc.GROUND_RING_M) & (np.abs(P[:, 2] - prior_z) <= qc.GROUND_WINDOW_M)
-    z = np.sort(P[m, 2])
+    ring = (d >= r_in) & (d <= r_in + qc.GROUND_RING_M)
+    z_all = P[ring, 2]
+    if int(np.sum(z_all < prior_z - qc.GROUND_WINDOW_M)) >= qc.GROUND_MIN_PTS:
+        return None                                              # co diem nam DUOI khung nhin: mat dat that o cho khac (z sai), khong doan
+    z = np.sort(z_all[np.abs(z_all - prior_z) <= qc.GROUND_WINDOW_M])
     if len(z) < qc.GROUND_MIN_PTS:
         return None
     low = z[: max(qc.GROUND_MIN_PTS // 2, int(len(z) * 0.4))]    # nhom diem thap nhat = mat dat (loai bua duong, thanh xe khac)
@@ -54,20 +78,27 @@ def describe(info):
 
 def run_checks(points_fn, anns, cats, prior_z):
     """Tra (rows, grounds, stats). rows cung dinh dang voi qc.analyze; grounds = {token: info} cho cac box bi bao;
-    stats = {"checked": so box kiem duoc, "skipped": so box bo qua do khong du bang chung}."""
+    stats = {"checked", "skipped", "auto_z": [z uoc luong cua tung frame]}.
+    Neu qc.GROUND_AUTO: uoc luong z mat dat tung frame tu point cloud (khong duoc thi dung prior_z thiet lap)."""
     if np is None:
         raise ImportError("numpy")
     by_sample = {}
     for a, cat in zip(anns, cats):
         if "translation" in a and "size" in a:
             by_sample.setdefault(a["sample_token"], []).append((a, cat))
-    rows, grounds, stats = [], {}, {"checked": 0, "skipped": 0}
+    rows, grounds, stats = [], {}, {"checked": 0, "skipped": 0, "auto_z": []}
     for sample, items in by_sample.items():
         P = points_fn(sample)
         if P is None:
             continue
+        prior = prior_z
+        if qc.GROUND_AUTO:
+            est = estimate_frame_ground(P)
+            if est is not None:
+                prior = est
+                stats["auto_z"].append(est)
         for a, cat in items:
-            sev, info = judge_box(P, a, prior_z)
+            sev, info = judge_box(P, a, prior)
             if sev == "skip":
                 stats["skipped"] += 1
                 continue

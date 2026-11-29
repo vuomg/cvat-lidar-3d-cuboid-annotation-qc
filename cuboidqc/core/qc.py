@@ -97,7 +97,9 @@ PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
 # --- Theo 3D Cuboid Annotation Guideline V1 (xem core/guideline.py) ---
-GROUND_TOL_M, GROUND_ERR_M = 0.2, 0.5   # day box cach mat dat > 0.2 m: canh bao, > 0.5 m: loi (nguong cua tool)
+FIT_ABOVE_PTS = 15                       # BOX_OFFSET bo qua neu cho de nghi dich toi co >= 15 diem CAO HON NOC box (tuong / nha) ma cho hien tai khong co
+GROUND_TOL_M, GROUND_ERR_M = 0.3, 1.0   # day box cach mat dat > 0.3 m: canh bao, > 1.0 m: loi (nguong cua tool, chua kiem chung)
+GROUND_AUTO = True                       # uoc luong do cao mat dat tung frame tu point cloud (khong tin z thiet lap, co the sai voi du lieu that)
 GROUND_RING_M, GROUND_GAP_M = 2.0, 0.3   # vong lay diem dat quanh chan box: rong 2 m, cach chan box 0.3 m
 GROUND_WINDOW_M, GROUND_MIN_PTS, GROUND_FLAT_M = 1.0, 20, 0.25   # diem dat nam trong +-1 m quanh z mat dat; it nhat 20 diem; phang trong 0.25 m
 GROUND_Z = 0.0                           # do cao mat dat (z) trong he cam bien: lay tu thiet lap "He toa do" cua bo luat
@@ -765,7 +767,7 @@ CONFIG_KEYS = [
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
-    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "GROUND_TOL_M", "GROUND_ERR_M", "GROUND_RING_M", "GROUND_GAP_M",
+    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "FIT_ABOVE_PTS", "GROUND_TOL_M", "GROUND_ERR_M", "GROUND_AUTO", "GROUND_RING_M", "GROUND_GAP_M",
     "GROUND_WINDOW_M", "GROUND_MIN_PTS", "GROUND_FLAT_M", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
     "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]

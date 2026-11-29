@@ -596,7 +596,7 @@
         h('div', { class: 'grow' },
           h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join(NL) },
             it.issues.map(nameOf).join(' · '), h('span', { class: 'sub' }, showObject ? ` · ${it.label} · F${it.frame}` : ` · ${it.label}`)),
-          h('div', { class: 'note', title: it.notes[0] || '' }, it.notes[0] || ''),
+          it.notes.map((n) => h('div', { class: 'note', title: n }, n)),             // moi co co ly do rieng (truoc day chi hien co dau tien)
           it.fix ? h('div', { class: 'fix', title: it.fix.text }, '→ ' + it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
     };
     const groupHead = (g) => {

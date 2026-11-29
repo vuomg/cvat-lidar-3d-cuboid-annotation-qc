@@ -235,6 +235,12 @@ class QcService:
         if gs and total and gs["skipped"] / total > 0.5 and "BOX_GROUND" not in qcrules.DISABLED_CHECKS:
             warnings.append("Kiểm đáy box chạm đất bỏ qua %d/%d box (thiếu điểm mặt đất quanh box quanh z=%.2f m): kiểm tra "
                             "\"Độ cao mặt đất\" trong Hệ tọa độ" % (gs["skipped"], total, qcrules.GROUND_Z))
+        if gs and gs.get("auto_z") and "BOX_GROUND" not in qcrules.DISABLED_CHECKS:
+            zs = sorted(gs["auto_z"])
+            zmed = zs[len(zs) // 2]
+            if abs(zmed - qcrules.GROUND_Z) > 0.5:
+                warnings.append("Mặt đất ước lượng từ điểm LiDAR ở z≈%.2f m, khác thiết lập %.2f m (hệ tọa độ): đang dùng giá trị ước lượng. "
+                                "Nếu dữ liệu luôn như vậy, sửa \"Độ cao mặt đất\" trong Hệ tọa độ." % (zmed, qcrules.GROUND_Z))
         problems = self.schema_problems(labels)
         warnings += problems
         return {
@@ -275,7 +281,7 @@ def describe_rules(service, profile_name="", config_name=""):
          {"MAX_OCCLUDED_FRAMES": q.MAX_OCCLUDED_FRAMES}),
         ("BOX_GROUND", "Đáy box không chạm đất", True,
          "Đáy box cao / thấp hơn mặt đất cục bộ quá %g m (cảnh báo) hoặc %g m (lỗi); mặt đất ước lượng từ điểm LiDAR quanh box" % (q.GROUND_TOL_M, q.GROUND_ERR_M),
-         {"GROUND_TOL_M": q.GROUND_TOL_M, "GROUND_ERR_M": q.GROUND_ERR_M, "GROUND_Z": q.GROUND_Z}),
+         {"GROUND_AUTO": q.GROUND_AUTO, "GROUND_TOL_M": q.GROUND_TOL_M, "GROUND_ERR_M": q.GROUND_ERR_M, "GROUND_Z": q.GROUND_Z}),
         ("OUT_OF_SCOPE", "Ngoài phạm vi gán nhãn", True, "Box xa hơn phạm vi của class (+%g m)" % q.SCOPE_MARGIN_M,
          {"SCOPE_M": guideline.SCOPE_M, "SCOPE_MARGIN_M": q.SCOPE_MARGIN_M}),
     ]
