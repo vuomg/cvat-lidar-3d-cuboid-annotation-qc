@@ -212,6 +212,7 @@
     .t { font-weight: 650; font-size: 13px; } .m { color: var(--mut); font-size: 11.5px; margin-top: 1px; }
     .note { color: #b4bbc9; font-size: 12px; margin-top: 3px; word-break: break-word; }
     .fix { margin-top: 5px; color: var(--ok); font-size: 12px; }
+    .auto.man { background: #3a3320; color: var(--warn); }
     .auto { background: #1b3b2b; border-radius: 8px; padding: 0 6px; margin-left: 5px; font-size: 11px; }
     .empty { padding: 26px 20px; color: var(--mut); text-align: center; line-height: 1.6; }
     .empty .big { font-size: 26px; display: block; margin-bottom: 4px; }
@@ -786,7 +787,8 @@
             return h('div', { class: 'nrow' }, h('div', { class: 'note', title: n }, n),
               key ? h('span', { class: 'vbs' }, vb('ok', '✓', 'Cờ đúng (lỗi thật)'), vb('fp', '✗', 'Báo nhầm')) : null);
           }),
-          it.fix ? h('div', { class: 'fix', title: it.fix.text }, '→ ' + it.fix.text, it.fix.auto ? h('span', { class: 'auto' }, 'tự sửa') : null) : null));
+          it.fix ? h('div', { class: 'fix', title: it.fix.text }, '→ ' + it.fix.text, h('span', { class: 'auto' + (it.fix.auto ? '' : ' man'), title: it.fix.auto ? 'Sẽ được tự sửa khi bấm Ghi thay đổi (theo chính sách)' : 'Tool không tự áp dụng gợi ý này: bạn tự sửa hoặc xóa trong CVAT' },
+            it.fix.auto ? 'tự sửa' : 'bạn quyết')) : null));
     };
     const groupHead = (g) => {
       const open = state.expanded.has(g.key);
