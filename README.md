@@ -27,7 +27,7 @@ bật đúng bốn kiểm tra đó:
 Các kiểm tra còn lại bên dưới (`BOX_OFFSET`, khóa kích thước theo track, yaw nhảy, phạm vi, che quá lâu, đáy chạm đất, vận tốc) là **phần mở rộng**,
 tắt sẵn trong bộ mặc định và bật thêm được trong form "Luật đang áp dụng". Bộ `guideline_v1` / `guideline_plus` (bảng kích thước theo guideline docx)
 và hệ trục riêng của dữ liệu VinFast là **tùy chọn ngoài phạm vi của đề**; việc xử lý dữ liệu VinFast do nhóm làm riêng.
-Hai chỉ số của đề (vòng bị trả lại, IoU 3D) cần pilot thật theo [`docs/PILOT.md`](docs/PILOT.md); **chưa có số đo.**
+Hai chỉ số của đề (vòng bị trả lại, IoU 3D) cần pilot thật theo [`docs/PILOT.md`](docs/PILOT.md); đã có bộ công cụ **pilot nhỏ** ([`docs/PILOT_MINI.md`](docs/PILOT_MINI.md): 2 người, 6 cảnh, reviewer tự động); **chưa có số đo thật** cho đến khi nhóm chạy pilot.
 
 ## Các checker
 
