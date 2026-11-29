@@ -18,7 +18,7 @@ CHECKS = {
     "LOW_LIDAR_PTS": "Ít điểm LiDAR", "BAD_SIZE": "Kích thước bất thường", "OVERLAP": "Hai box chồng nhau",
     "BOX_OFFSET": "Box lệch khỏi điểm", "HEADING_REVERSED": "Hướng bị ngược", "TRACK_SIZE_DRIFT": "Kích thước đổi trong track",
     "YAW_JUMP": "Hướng nhảy đột ngột", "IMPLAUSIBLE_MOTION": "Chuyển động vô lý", "LONG_OCCLUSION": "Che quá lâu",
-    "OUT_OF_SCOPE": "Ngoài phạm vi gán nhãn",
+    "OUT_OF_SCOPE": "Ngoài phạm vi gán nhãn", "BOX_GROUND": "Đáy box không chạm đất",
 }
 # Nguon goc cua tung checker:
 #   guideline : guideline neu ro luat va tool kiem duoc bang so lieu cua guideline
@@ -26,7 +26,7 @@ CHECKS = {
 #   tool      : khong co trong guideline
 CHECK_SOURCE = {
     "BAD_SIZE": "guideline", "TRACK_SIZE_DRIFT": "guideline", "OUT_OF_SCOPE": "guideline", "LONG_OCCLUSION": "guideline",
-    "HEADING_REVERSED": "guideline",
+    "HEADING_REVERSED": "guideline", "BOX_GROUND": "guideline",
     "YAW_JUMP": "implied", "IMPLAUSIBLE_MOTION": "implied", "OVERLAP": "implied", "BOX_OFFSET": "implied",
     "LOW_LIDAR_PTS": "tool",
 }
@@ -41,6 +41,8 @@ EDITABLE = {
     "RIDER_INSIDE_BOX": ("OVERLAP", "Người ngồi trên xe 2 bánh nằm trong box xe", "bool", None, None),
     "BAD_SIZE_REFERENCE_ONLY": ("BAD_SIZE", "Chỉ xét bảng kích thước ở keyframe chuẩn của track", "bool", None, None),
     "SIZE_LOCK_RIGID_ONLY": ("TRACK_SIZE_DRIFT", "Chỉ khóa kích thước cho vật cứng (xe, rào); bỏ qua người và xe 2 bánh", "bool", None, None),
+    "GROUND_TOL_M": ("BOX_GROUND", "Sai lệch đáy box cho phép, cảnh báo (m)", "float", 0.05, 1.0),
+    "GROUND_ERR_M": ("BOX_GROUND", "Sai lệch đáy box báo lỗi (m)", "float", 0.1, 2.0),
     "FIT_MIN_SHIFT": ("BOX_OFFSET", "Dịch tối thiểu để báo (m)", "float", 0.1, 3.0),
     "FIT_ERR_SHIFT": ("BOX_OFFSET", "Dịch để báo lỗi (m)", "float", 0.2, 5.0),
     "HEADING_FLIP_DEG": ("HEADING_REVERSED", "Góc lệch hướng (độ)", "float", 90, 180),
@@ -78,7 +80,7 @@ def clean_frame(frame, base):
 
 # cap (nho, lon) phai thoa nho < lon
 ORDERED = [("OVERLAP_WARN_IOU", "OVERLAP_ERR_IOU"), ("FIT_MIN_SHIFT", "FIT_ERR_SHIFT"),
-           ("TRACK_SIZE_TOL", "TRACK_SIZE_ERR"), ("YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG")]
+           ("TRACK_SIZE_TOL", "TRACK_SIZE_ERR"), ("YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG"), ("GROUND_TOL_M", "GROUND_ERR_M")]
 
 
 PRESET_DIR = paths.CONFIGS / "presets"

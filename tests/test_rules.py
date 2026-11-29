@@ -338,7 +338,8 @@ class TestPresets(Restore):
         svc.ruleset.set({"YAW_JUMP_DEG": 30}, ["OVERLAP"], save=False)
         svc.select_preset("nuscenes")
         self.assertFalse(svc.ruleset.modified)
-        self.assertEqual(qc.DISABLED_CHECKS, set())
+        self.assertEqual(qc.DISABLED_CHECKS, svc.ruleset.default_disabled)           # chi con checker tat san cua bo nuScenes
+        self.assertNotIn("OVERLAP", qc.DISABLED_CHECKS)
         self.assertEqual(qc.YAW_JUMP_DEG, svc.ruleset.defaults["YAW_JUMP_DEG"])
 
     def test_unknown_preset_changes_nothing(self):

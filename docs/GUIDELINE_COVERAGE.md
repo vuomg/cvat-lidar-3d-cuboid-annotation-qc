@@ -9,7 +9,7 @@ của nhóm**, nên đây là độ phủ luật chứ không phải độ chín
 | Taxonomy & Completeness | Đúng 8 class, đúng tên | Adapter chỉ nhận 8 label của guideline, label khác (trừ `QC_SUGGESTION`) bị bỏ qua | Một phần: không cảnh báo label lạ |
 | | Không bỏ sót object trong phạm vi (Vehicle ≤50 m, Pedestrian/Two_wheels ≤40 m, Barrier ≤30 m) | `OUT_OF_SCOPE` chỉ bắt **ngược lại** (box nằm ngoài phạm vi, lẽ ra phải Outside). **Box bị bỏ sót thì tool không biết** | Không phủ (box thiếu) |
 | Cuboid Accuracy | Bao trọn điểm LiDAR, không quá rộng | `BOX_OFFSET`, `LOW_LIDAR_PTS` | Có, precision thấp (cần người duyệt) |
-| | Đáy box chạm đường, không lơ lửng / chìm | — | **Chưa làm** |
+| | Đáy box chạm đường, không lơ lửng / chìm | `BOX_GROUND`: mặt đất ước lượng từ điểm LiDAR quanh box (so với z mặt đất của hệ tọa độ); lệch > 0,2 m cảnh báo, > 0,5 m lỗi | Mới. Ngưỡng là của tool, chưa kiểm chứng. Bỏ qua (và nói rõ) khi thiếu điểm đất hoặc mặt đất không phẳng |
 | | Khớp Top / Side / Front, sai số ±5% (Vehicle), ±10% (Pedestrian, Two_wheels, Barrier) | Sai số này chỉ dùng làm biên của `BAD_SIZE`; không đo được lệch so với box "đúng" khi không có GT | Một phần |
 | Heading & Yaw | Mũi tên đỏ chỉ đầu xe / hướng chuyển động; không ngược 180° | `HEADING_REVERSED` (cần ego pose, xe chạy ≥1,5 m/s) | Có |
 | | Yaw đổi mượt, không nhảy giữa các keyframe | `YAW_JUMP` (≥60° cảnh báo, ≥150° lỗi; kiểm được cả xe đứng yên) | Mới, ngưỡng 60°/150° là của tool |
@@ -77,7 +77,7 @@ Mỗi bộ luật mang một hệ tọa độ mặc định, chỉnh được tr
 x trái, y sau, z lên, mũi xe hướng **-y**, mặt đất z ≈ -1,72 m, theo slide "Mỗi bộ dữ liệu chọn gốc và trục riêng", guideline Bài 5) và **nuScenes ego** (`nuscenes`).
 Thiết lập "mũi xe hướng về trục" chỉ dùng để xoay vị trí và hướng về hệ xe (x về phía trước) **trước khi ghép ego pose**; vì vậy nó chỉ ảnh hưởng
 `HEADING_REVERSED` khi job có ego pose. Nếu đặt sai, xe đỗ ven đường có thể bị báo "hướng ngược" (đã có test tái hiện). Điểm LiDAR, `BOX_OFFSET`,
-khoảng cách, kích thước và yaw nhảy giữ nguyên hệ cảm biến. Độ cao mặt đất mới là thông tin, sẽ dùng cho kiểm đáy box chạm đất (chưa làm).
+khoảng cách, kích thước và yaw nhảy giữ nguyên hệ cảm biến. Độ cao mặt đất (z) dùng để lọc điểm đất cho `BOX_GROUND`: đặt sai thì kiểm tra bị bỏ qua và có cảnh báo.
 **Chưa kiểm** trên dữ liệu VinFast thật (cần ego pose thật và một xe có đầu xe rõ).
 
 ## Bằng chứng thật đầu tiên (job 2876)

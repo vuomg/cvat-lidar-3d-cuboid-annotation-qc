@@ -173,6 +173,7 @@ class QcService:
     # ---- chay QC
     def run(self, req):
         with self.ruleset.lock:                                    # luat (bien toan cuc cua qc) khong doi giua chung
+            qcrules.GROUND_Z = self.ruleset.frame["ground_z"]      # do cao mat dat cua he toa do dang chon
             res = self._run(req)
         res["rules_id"] = self.ruleset.rules_id()
         res["preset"] = self.preset_id
@@ -229,6 +230,11 @@ class QcService:
         no_pts = [i for i in needed if self.cache.get(job, i) is None]
         if no_pts:
             warnings.append("Thiếu point cloud của %d frame: bỏ qua BOX_OFFSET / LOW_LIDAR_PTS ở đó" % len(no_pts))
+        gs = result.get("ground_stats")
+        total = (gs["checked"] + gs["skipped"]) if gs else 0
+        if gs and total and gs["skipped"] / total > 0.5 and "BOX_GROUND" not in qcrules.DISABLED_CHECKS:
+            warnings.append("Kiểm đáy box chạm đất bỏ qua %d/%d box (thiếu điểm mặt đất quanh box quanh z=%.2f m): kiểm tra "
+                            "\"Độ cao mặt đất\" trong Hệ tọa độ" % (gs["skipped"], total, qcrules.GROUND_Z))
         problems = self.schema_problems(labels)
         warnings += problems
         return {
@@ -267,6 +273,9 @@ def describe_rules(service, profile_name="", config_name=""):
          {"SPEED_LIMIT": q.SPEED_LIMIT}),
         ("LONG_OCCLUSION", "Che quá lâu", True, "Che liên tiếp > %d keyframe mà vẫn giữ cùng ID" % q.MAX_OCCLUDED_FRAMES,
          {"MAX_OCCLUDED_FRAMES": q.MAX_OCCLUDED_FRAMES}),
+        ("BOX_GROUND", "Đáy box không chạm đất", True,
+         "Đáy box cao / thấp hơn mặt đất cục bộ quá %g m (cảnh báo) hoặc %g m (lỗi); mặt đất ước lượng từ điểm LiDAR quanh box" % (q.GROUND_TOL_M, q.GROUND_ERR_M),
+         {"GROUND_TOL_M": q.GROUND_TOL_M, "GROUND_ERR_M": q.GROUND_ERR_M, "GROUND_Z": q.GROUND_Z}),
         ("OUT_OF_SCOPE", "Ngoài phạm vi gán nhãn", True, "Box xa hơn phạm vi của class (+%g m)" % q.SCOPE_MARGIN_M,
          {"SCOPE_M": guideline.SCOPE_M, "SCOPE_MARGIN_M": q.SCOPE_MARGIN_M}),
     ]

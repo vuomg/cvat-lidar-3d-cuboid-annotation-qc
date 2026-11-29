@@ -97,6 +97,10 @@ PCT_LOW, PCT_HIGH = 1, 99    # P1 - P99
 PCT_MARGIN = 0.15            # noi 15% khoang [P1,P99] de bot bao nham
 HARD_FACTOR = 1.5            # vuot khoang hop ly > 50% => ERROR, con lai WARNING
 # --- Theo 3D Cuboid Annotation Guideline V1 (xem core/guideline.py) ---
+GROUND_TOL_M, GROUND_ERR_M = 0.2, 0.5   # day box cach mat dat > 0.2 m: canh bao, > 0.5 m: loi (nguong cua tool)
+GROUND_RING_M, GROUND_GAP_M = 2.0, 0.3   # vong lay diem dat quanh chan box: rong 2 m, cach chan box 0.3 m
+GROUND_WINDOW_M, GROUND_MIN_PTS, GROUND_FLAT_M = 1.0, 20, 0.25   # diem dat nam trong +-1 m quanh z mat dat; it nhat 20 diem; phang trong 0.25 m
+GROUND_Z = 0.0                           # do cao mat dat (z) trong he cam bien: lay tu thiet lap "He toa do" cua bo luat
 SIZE_LOCK_RIGID_ONLY = False     # guideline 4.1 khoa kich thuoc moi class (ngoai le: hinh dang that su doi). True: chi vat cung (xe, rao), bo qua nguoi / xe 2 banh
 BAD_SIZE_REFERENCE_ONLY = True  # guideline: chi keyframe chuan cua track phai nam trong bang kich thuoc; cac frame con lai chi can khop no
 SIZE_SOURCE = "guideline"      # "guideline": khoang kich thuoc lay tu bang guideline 4.3 (+ sai so); "data": thong ke nuScenes
@@ -681,10 +685,16 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
         from cuboidqc.core import boxfit as boxfit
         fit_rows, offsets = boxfit.run_checks(points_fn, anns, cats)
         rows += fit_rows
+    grounds, ground_stats = {}, {"checked": 0, "skipped": 0}
+    if points_fn is not None and "BOX_GROUND" not in DISABLED_CHECKS:
+        from cuboidqc.core import ground as ground
+        g_rows, grounds, ground_stats = ground.run_checks(points_fn, anns, cats, GROUND_Z)
+        rows += g_rows
 
     ctx = dict(anns=anns, cats=cats, ranges=ranges, expect=expect, overlaps=overlaps, headings=headings,
                dist=dist, vis=vis, offsets=offsets, size_drifts=size_drifts, yaw_jumps=yaw_jumps,
-               speed_jumps=speed_jumps, occlusion_runs=occlusion_runs, scopes=scopes)
+               speed_jumps=speed_jumps, occlusion_runs=occlusion_runs, scopes=scopes,
+               grounds=grounds, ground_stats=ground_stats)
     return rows, ctx
 
 
@@ -755,7 +765,8 @@ CONFIG_KEYS = [
     "MOVING_CLASSES", "MIN_SPEED", "HEADING_FLIP_DEG", "HEADING_ERR_SPEED",
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
-    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
+    "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "GROUND_TOL_M", "GROUND_ERR_M", "GROUND_RING_M", "GROUND_GAP_M",
+    "GROUND_WINDOW_M", "GROUND_MIN_PTS", "GROUND_FLAT_M", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
     "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]
 

@@ -38,7 +38,7 @@ Mặc định tool theo guideline của nhóm; đối chiếu từng hạng mụ
 | `OVERLAP` | Người ngồi trên xe nằm **trong** box `Two_wheels` | Pedestrian chồng Two_wheels là lỗi (`RIDER_INSIDE_BOX`) |
 
 Ngưỡng 60°, 150°, vận tốc theo class và 10% (ERROR) là **heuristic của tool**, guideline không nêu. Chưa đo precision/recall của các luật này trên
-nhãn thật; chưa có checker cho "đáy box chạm đường" và "track_id không tái sử dụng".
+nhãn thật; chưa có checker cho "track_id không tái sử dụng". Đã có `BOX_GROUND` cho "đáy box chạm đường" (ngưỡng của tool, chưa kiểm chứng).
 
 ## Workflow và pipeline
 

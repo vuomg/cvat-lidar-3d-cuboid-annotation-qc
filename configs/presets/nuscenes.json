@@ -11,5 +11,8 @@
   "front_axis": "+x",
   "ground_z": 0.0,
   "note": "Nhãn nuScenes ghi trong hệ ego; dùng cho demo và các số đo trên nuScenes Mini."
- }
+ },
+ "disabled": [
+  "BOX_GROUND"
+ ]
 }

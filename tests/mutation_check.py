@@ -84,6 +84,13 @@ MUTATIONS = [
     ("cuboidqc/server/app.py", "frame_front_deg=rulemod.FRONT_ANGLE[self.ruleset.frame[\"front_axis\"]])", "frame_front_deg=0.0)", "he toa do: bo qua thiet lap mui xe"),
     ("cuboidqc/cvat/runner.py", "job = ca.load_job(annotations, labels_by_id, frames, convention=convention)", "job = ca.load_job(annotations, labels_by_id, frames)", "he toa do: runner khong truyen quy uoc"),
     ("cuboidqc/core/rules.py", "if out[\"front_axis\"] not in FRONT_ANGLE:", "if False:", "he toa do: chap nhan truc mui xe khong hop le"),
+    ("cuboidqc/core/ground.py", "if abs(gap) <= qc.GROUND_TOL_M:", "if abs(gap) <= qc.GROUND_TOL_M + 1:", "day box: bo qua sai so cho phep"),
+    ("cuboidqc/core/ground.py", "return (\"ERROR\" if abs(gap) > qc.GROUND_ERR_M else \"WARNING\"), info", "return \"WARNING\", info", "day box: khong bao ERROR khi lech lon"),
+    ("cuboidqc/core/ground.py", "bottom = a[\"translation\"][2] - a[\"size\"][2] / 2", "bottom = a[\"translation\"][2] + a[\"size\"][2] / 2", "day box: tinh nham day thanh dinh"),
+    ("cuboidqc/core/ground.py", "np.percentile(low, 90) - np.percentile(low, 10) > qc.GROUND_FLAT_M", "np.percentile(low, 90) - np.percentile(low, 10) > 99", "day box: van ket luan tren mat dat gap ghenh"),
+    ("cuboidqc/core/ground.py", "(np.abs(P[:, 2] - prior_z) <= qc.GROUND_WINDOW_M)", "(np.abs(P[:, 2] - prior_z) <= 99)", "day box: khong loc diem dat theo do cao thiet lap"),
+    ("cuboidqc/server/app.py", "qcrules.GROUND_Z = self.ruleset.frame[\"ground_z\"]", "pass", "day box: khong dung do cao mat dat da thiet lap"),
+    ("cuboidqc/server/app.py", "gs[\"skipped\"] / total > 0.5", "gs[\"skipped\"] / total > 2", "day box: im lang khi bo qua phan lon box"),
 ]
 
 

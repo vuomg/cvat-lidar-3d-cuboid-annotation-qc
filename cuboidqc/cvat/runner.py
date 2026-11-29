@@ -93,7 +93,7 @@ def analyze_job(annotations, labels_by_id, frames, points_by_frame, profile, con
     off = qc.DISABLED_CHECKS
     rows = [r for r in rows if r[1] in job["refs"] and r[3] not in off]
     rows.sort(key=lambda r: (SEV_ORDER[r[4]], r[3], r[1]))
-    return {"rows": rows, "sugg": sugg, "job": job}
+    return {"rows": rows, "sugg": sugg, "job": job, "ground_stats": ctx.get("ground_stats")}
 
 
 def summarize(result):

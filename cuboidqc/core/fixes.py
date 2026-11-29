@@ -182,6 +182,12 @@ def build_suggestions(ctx, lid=None, medians=None):
             "kind": "resize", "basis": "track_lock", "box": b,
             "text": "Đưa về %s m theo keyframe chuẩn (bỏ qua nếu là ngoại lệ)" %
                     " x ".join("%.2f" % x for x in (ref[1], ref[0], ref[2]))}
+    for a in anns:
+        info = ctx.get("grounds", {}).get(a["token"])
+        if info:                      # chi goi y (khong co box): nguoi quyet dinh ha / nang box hay doi chieu cao
+            out[(a["token"], "BOX_GROUND")] = {"kind": "review", "box": None,
+                "text": "%s box %.2f m để đáy chạm mặt đất (đáy z %.2f -> %.2f), hoặc kiểm tra lại chiều cao box" %
+                        ("Hạ" if info["gap"] > 0 else "Nâng", abs(info["gap"]), info["bottom"], info["ground"])}
     for a, _cat, _sev, jump in ctx.get("yaw_jumps", []):
         out[(a["token"], "YAW_JUMP")] = {"kind": "review", "box": None,
                                          "text": "Yaw nhảy %.0f° so với keyframe trước: kiểm tra heading và thêm keyframe vẽ tay" % jump}

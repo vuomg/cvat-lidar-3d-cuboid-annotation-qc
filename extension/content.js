@@ -25,6 +25,7 @@
     IMPLAUSIBLE_MOTION: 'Vận tốc suy ra từ các keyframe vô lý với loại vật này.',
     LONG_OCCLUSION: 'Bị che quá 6 keyframe mà vẫn giữ cùng ID: nên kết thúc track và tạo track mới.',
     OUT_OF_SCOPE: 'Box nằm ngoài phạm vi gán nhãn của class (50/40/30 m); lẽ ra phải đặt Outside.',
+    BOX_GROUND: 'Đáy box lơ lửng hoặc chìm so với mặt đất quanh nó (guideline: đáy chạm đường). Mặt đất ước lượng từ điểm LiDAR; bỏ qua khi thiếu điểm đất.',
   };
   const helpOf = (i) => ISSUE_HELP[i] || i;
 
@@ -279,7 +280,7 @@
     LOW_LIDAR_PTS: 'Ít điểm LiDAR', BAD_SIZE: 'Kích thước bất thường', OVERLAP: 'Hai box chồng nhau',
     HEADING_REVERSED: 'Hướng bị ngược', BOX_OFFSET: 'Box lệch khỏi điểm', TRACK_SIZE_DRIFT: 'Kích thước đổi trong track',
     YAW_JUMP: 'Hướng nhảy đột ngột', IMPLAUSIBLE_MOTION: 'Chuyển động vô lý', LONG_OCCLUSION: 'Che quá lâu',
-    OUT_OF_SCOPE: 'Ngoài phạm vi gán nhãn',
+    OUT_OF_SCOPE: 'Ngoài phạm vi gán nhãn', BOX_GROUND: 'Đáy box không chạm đất',
   };
   const nameOf = (i) => ISSUE_NAME[i] || i;
 
