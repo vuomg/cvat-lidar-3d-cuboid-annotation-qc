@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from cuboidqc.cvat import client as cc  # noqa: E402
+from cuboidqc.cvat import envfile  # noqa: E402
 from cuboidqc.cvat import setup as cs  # noqa: E402
 
 
@@ -108,7 +109,14 @@ class TestClient(unittest.TestCase):
         self.assertNotIn("Authorization", login_req["headers"])          # dang nhap khong gui token cu
         self.assertEqual(json.loads(login_req["body"]), {"username": "u", "password": "p"})
 
+    def _no_envfile(self):
+        """Cach ly khoi .env.cvat THAT cua nguoi dung (co the da dien thong tin dang nhap)."""
+        old = envfile.ENV_FILE
+        envfile.ENV_FILE = os.path.join(tempfile.gettempdir(), "khong-co-.env.cvat")
+        self.addCleanup(setattr, envfile, "ENV_FILE", old)
+
     def test_from_env_prefers_token_and_never_logs_in(self):
+        self._no_envfile()
         old = {k: os.environ.get(k) for k in ("CVAT_TOKEN", "CVAT_USER", "CVAT_PASS", "CVAT_HOST")}
         try:
             os.environ.update(CVAT_TOKEN="TOK", CVAT_HOST="http://127.0.0.1:%d" % self.port)
@@ -120,6 +128,7 @@ class TestClient(unittest.TestCase):
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
     def test_from_env_without_credentials_exits(self):
+        self._no_envfile()
         old = {k: os.environ.pop(k, None) for k in ("CVAT_TOKEN", "CVAT_USER", "CVAT_PASS")}
         try:
             with self.assertRaises(SystemExit):

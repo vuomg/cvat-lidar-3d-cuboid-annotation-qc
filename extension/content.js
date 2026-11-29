@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  lastApply: false, showRules: false, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+                  lastApply: false, showRules: false, layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -161,13 +161,13 @@
     .panel { position: fixed; right: 16px; bottom: 70px; width: 420px; max-height: 78vh; zoom: 0.88; display: flex; flex-direction: column;
              background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 12px; z-index: 2147483000;
              box-shadow: 0 12px 36px rgba(0,0,0,.55); font-size: 13px; overflow: hidden; }
-    .hd { display: flex; align-items: center; gap: 8px; padding: 11px 12px 11px 14px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+    .hd { cursor: move; user-select: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; background: var(--bg2); border-bottom: 1px solid var(--line); }
     .hd .ttl { font-weight: 700; font-size: 14px; }
     .hd .job { background: var(--bg3); color: var(--mut); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; }
     .hd .x { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; background: none; border: 0; color: var(--mut); font-size: 17px; cursor: pointer; }
     .hd .x:hover { background: var(--bg3); color: var(--tx); }
-    .acts { display: flex; gap: 8px; padding: 12px 14px 10px; }
-    button.b { font-size: 13px; border-radius: 8px; padding: 8px 12px; cursor: pointer; border: 1px solid var(--line);
+    .acts { display: flex; gap: 6px; padding: 8px 12px 6px; }
+    button.b { font-size: 12.5px; border-radius: 7px; padding: 5px 10px; cursor: pointer; border: 1px solid var(--line);
                background: var(--bg3); color: var(--tx); transition: border-color .12s, background .12s; }
     button.b:hover:not([disabled]) { border-color: var(--acc); }
     button.b[disabled] { opacity: .45; cursor: default; }
@@ -184,9 +184,9 @@
             border-radius: 8px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
     .hint span { flex: 1; }
     .warnbox { margin: 0 14px 8px; padding: 6px 10px; background: #33290f; color: #ffd27a; border-radius: 8px; font-size: 12px; }
-    .cards { display: flex; gap: 6px; padding: 2px 14px 8px; }
-    .card { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; cursor: pointer; color: var(--tx); }
-    .card .v { font-size: 16px; font-weight: 800; }
+    .cards { display: flex; gap: 6px; padding: 0 12px 6px; }
+    .card { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; cursor: pointer; color: var(--tx); }
+    .card .v { font-size: 14px; font-weight: 800; }
     .card .k { font-size: 11.5px; color: var(--mut); }
     .card.e .v { color: var(--err); } .card.w .v { color: var(--warn); }
     .card.on { border-color: var(--acc); background: var(--bg3); }
@@ -236,11 +236,12 @@
     .fld i { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--mut); }
     .fld.chg span:first-child { color: var(--warn); }
     .acts2 { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; position: sticky; bottom: -12px; padding: 8px 0 10px; background: var(--bg); border-top: 1px solid var(--line); }
-    .strip { display: flex; align-items: center; gap: 8px; padding: 0 14px 6px; font-size: 11.5px; color: var(--mut); }
+    .strip { display: flex; align-items: center; gap: 8px; padding: 0 12px 5px; font-size: 11.5px; color: var(--mut); }
     .strip .sm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lnk { background: none; border: 0; color: var(--warn); cursor: pointer; font-size: 11.5px; padding: 2px 4px; }
     .warnpop { margin: 0 14px 8px; padding: 8px 10px; background: #2a2412; border: 1px solid #4a3d16; border-radius: 8px; color: #ffd27a; font-size: 11.5px; line-height: 1.5; max-height: 120px; overflow: auto; }
-    .tools { display: flex; gap: 8px; align-items: center; padding: 0 14px 6px; }
+    .tools { display: flex; gap: 5px; align-items: center; padding: 0 12px 6px; }
+    .tools .cnt { color: var(--mut); font-size: 11px; min-width: 34px; text-align: center; }
     .tools select { flex: 1; min-width: 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 12px; }
     .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .segb { background: var(--bg2); color: var(--mut); border: 0; padding: 5px 9px; font-size: 12px; cursor: pointer; }
@@ -265,6 +266,11 @@
     .vb.fp.on { background: #3d2226; border-color: var(--err); color: var(--err); }
     .review { padding: 2px 14px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
     .review .rv { margin-top: 4px; } .review .rl { padding: 2px 0; color: #b4bbc9; }
+    button.b.ghost.on { border-color: var(--acc); color: var(--acc); background: #1c2a3f; }
+    .prev { margin: 0 12px 6px; padding: 6px 9px; background: #1c2a3f; border: 1px solid #2f4a73; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+    .prev .m { margin: 3px 0 6px; }
+    .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 3;
+          background: linear-gradient(135deg, transparent 52%, #5b6579 52%, #5b6579 60%, transparent 60%, transparent 72%, #5b6579 72%, #5b6579 80%, transparent 80%); }
     .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
     .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
     .kv span:nth-child(odd) { color: var(--mut); }
@@ -355,12 +361,119 @@
     }
   }
 
+  // ---------------------------------------------------------------- vi tri / kich thuoc panel (keo tha, keo goc, nho qua lan sau)
+  const ZOOM = 0.88;                                    // phai trung voi `zoom` trong CSS cua .panel
+  const LAYOUT_KEY = 'cuboidQc:layout';
+
+  function loadLayout() {
+    try {
+      const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+      return o && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(o[k])) ? o : null;
+    } catch (e) { return null; }
+  }
+
+  function saveLayout() {
+    try {
+      if (state.layout) localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.layout)); else localStorage.removeItem(LAYOUT_KEY);
+    } catch (e) { /* day bo nho: bo qua */ }
+  }
+
+  /** Giu panel trong man hinh (toa do theo pixel man hinh, chua nhan he so zoom). */
+  function clampLayout(l) {
+    const W = window.innerWidth, H = window.innerHeight;
+    const w = Math.min(Math.max(l.w, 300), Math.max(300, W - 8));
+    const h = Math.min(Math.max(l.h, 260), Math.max(260, H - 8));
+    return { x: Math.min(Math.max(l.x, 0), Math.max(0, W - w)), y: Math.min(Math.max(l.y, 0), Math.max(0, H - h)), w, h };
+  }
+
+  function applyLayout() {
+    const st = els.panel.style;
+    const l = state.layout && clampLayout(state.layout);
+    if (!l) { st.left = st.top = st.right = st.bottom = st.width = st.height = st.maxHeight = ''; return; }
+    st.left = (l.x / ZOOM) + 'px'; st.top = (l.y / ZOOM) + 'px'; st.right = 'auto'; st.bottom = 'auto';
+    st.width = (l.w / ZOOM) + 'px'; st.height = (l.h / ZOOM) + 'px'; st.maxHeight = 'none';
+  }
+
+  /** mode 'move': keo tieu de de di chuyen; mode 'size': keo goc duoi phai de doi kich thuoc. */
+  function startDrag(e, mode) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const r = els.panel.getBoundingClientRect();
+    const base = { x: r.left, y: r.top, w: r.width, h: r.height };
+    const sx = e.clientX, sy = e.clientY;
+    const move = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      state.layout = clampLayout(mode === 'move' ? { ...base, x: base.x + dx, y: base.y + dy } : { ...base, w: base.w + dx, h: base.h + dy });
+      applyLayout();
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move, true);
+      document.removeEventListener('mouseup', up, true);
+      saveLayout();
+    };
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseup', up, true);
+  }
+
+  function resetLayout() { state.layout = null; saveLayout(); render(); }
+
+  /** Chuyen nhanh panel sang ben kia man hinh (giu kich thuoc hien tai). */
+  function flipSide() {
+    const r = els.panel.getBoundingClientRect();
+    const W = window.innerWidth;
+    state.layout = clampLayout({ x: r.left + r.width / 2 > W / 2 ? 16 : W - r.width - 16, y: r.top, w: r.width, h: r.height });
+    saveLayout();
+    applyLayout();
+  }
+
+  // nut tron QC cung keo duoc (keo > 4 px thi coi la keo, khong mo panel)
+  const FAB_KEY = 'cuboidQc:fab';
+  let fabMoved = false;
+
+  function applyFab(pos) {
+    const st = els.fab.style;
+    if (!pos) { st.left = st.top = ''; st.right = st.bottom = ''; return; }
+    const x = Math.min(Math.max(pos.x, 0), Math.max(0, window.innerWidth - 44));
+    const y = Math.min(Math.max(pos.y, 0), Math.max(0, window.innerHeight - 44));
+    st.left = x + 'px'; st.top = y + 'px'; st.right = 'auto'; st.bottom = 'auto';
+  }
+
+  function startFabDrag(e) {
+    if (e.button !== 0) return;
+    const r = els.fab.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    fabMoved = false;
+    const move = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!fabMoved && Math.hypot(dx, dy) < 4) return;
+      fabMoved = true;
+      applyFab({ x: r.left + dx, y: r.top + dy });
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move, true);
+      document.removeEventListener('mouseup', up, true);
+      if (fabMoved) {
+        const b = els.fab.getBoundingClientRect();
+        try { localStorage.setItem(FAB_KEY, JSON.stringify({ x: b.left, y: b.top })); } catch (er) { /* bo qua */ }
+        setTimeout(() => { fabMoved = false; }, 0);
+      }
+    };
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseup', up, true);
+  }
+
   function build() {
     host = h('div', { id: 'cuboid-qc-root' });
     for (const ev of ['keydown', 'keyup', 'keypress']) host.addEventListener(ev, (e) => e.stopPropagation());   // khong kich hoat phim tat CVAT
     const root = host.attachShadow({ mode: 'open' });
-    els.fab = h('button', { class: 'fab', title: 'Cuboid QC', onclick: toggle }, 'QC');
+    els.fab = h('button', { class: 'fab', title: 'Cuboid QC (kéo để di chuyển nút)', onmousedown: startFabDrag,
+                            onclick: () => { if (!fabMoved) toggle(); } }, 'QC');
     els.panel = h('div', { class: 'panel' });
+    els.rz = h('div', { class: 'rz', title: 'Kéo để đổi kích thước (nhấp đúp vào tiêu đề để về mặc định)', onmousedown: (e) => startDrag(e, 'size') });
+    state.layout = loadLayout();
+    try { applyFab(JSON.parse(localStorage.getItem(FAB_KEY) || 'null')); } catch (e) { /* vi tri mac dinh */ }
+    window.addEventListener('resize', () => { try { applyFab(JSON.parse(localStorage.getItem(FAB_KEY) || 'null')); } catch (e) { /* bo qua */ } });
+    window.addEventListener('resize', () => { if (state.layout) applyLayout(); });
     root.append(h('style', {}, CSS), els.fab, els.panel);
     document.documentElement.append(host);
   }
@@ -563,23 +676,33 @@
     const issues = Object.keys(issueCounts());
     const bySev = r ? r.summary.by_severity || {} : {};
 
-    const header = h('div', { class: 'hd' }, h('span', { class: 'ttl' }, 'Cuboid QC'),
+    const header = h('div', { class: 'hd', title: 'Kéo để di chuyển, nhấp đúp để về vị trí mặc định',
+                              onmousedown: (e) => { if (!e.target.closest('button')) startDrag(e, 'move'); }, ondblclick: resetLayout },
+      h('span', { class: 'ttl' }, 'Cuboid QC'),
       state.job ? h('span', { class: 'job' }, `job ${state.job.jobId}`) : null,
-      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: toggleRules,
+      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: flipSide, title: 'Chuyển panel sang bên trái / phải màn hình' }, '⇆'),
+      h('button', { class: 'b sm ghost', onclick: toggleRules,
                     title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? '← Kết quả' : 'Luật đang áp dụng'),
       h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, '×'));
-    if (state.showRules) { put(els.panel, header, rulesView()); return; }
+    if (state.showRules) { els.panel.className = 'panel tall'; applyLayout(); put(els.panel, header, rulesView(), els.rz); return; }
 
+    const policyText = state.policy === 'all' ?
+      'Chính sách "all": áp dụng mọi gợi ý có box, kể cả dịch box (có thể làm hỏng nhãn đúng).' :
+      'Chính sách "conservative": chỉ lật hướng khi lỗi mức ERROR và đưa kích thước về mốc của chính track.';
+    const preview = !!(r && state.lastApply);
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) },
         state.busy ? h('span', { class: 'spin' }) : null, state.busy ? 'Đang chạy...' : (r ? 'Chạy lại QC' : 'Chạy QC')),
-      h('button', { class: 'b ghost', disabled: state.busy, onclick: () => run(true),
-                    title: state.policy === 'all' ? 'Chính sách "all": áp dụng mọi gợi ý (có thể làm hỏng nhãn đúng)' :
-                      'Xem trước các sửa an toàn (lật hướng khi ERROR, sửa kích thước theo track). Chưa ghi gì vào job.' },
-        'Xem trước tự sửa'));
+      h('button', { class: 'b ghost' + (preview ? ' on' : ''), disabled: state.busy, onclick: () => run(true),
+                    title: 'Chạy QC rồi tính xem những box nào sửa được tự động. CHỈ XEM, chưa ghi gì vào CVAT. ' + policyText },
+        preview ? 'Đang xem trước ✓' : 'Xem trước tự sửa'));
+    const previewBox = preview ? h('div', { class: 'prev' },
+      h('div', {}, h('b', {}, `Xem trước tự sửa: sẽ sửa ${r.stats.applied} box`), ` · giữ ${r.stats.skipped} gợi ý cho bạn quyết định.`),
+      h('div', { class: 'm' }, 'Chưa ghi gì vào CVAT. Mục nào có nhãn "tự sửa" sẽ được sửa khi bấm "Ghi thay đổi" ở cuối panel. ' + policyText),
+      h('button', { class: 'b sm', onclick: () => run(false) }, 'Thoát xem trước')) : null;
 
     const status = [];
-    if (state.msg) status.push(h('div', { class: 'status' }, state.busy ? h('span', { class: 'spin' }) : null, state.msg));
+    if (state.msg && !r) status.push(h('div', { class: 'status' }, state.busy ? h('span', { class: 'spin' }) : null, state.msg));
     if (state.err) {
       status.push(h('div', { class: 'status err' }, state.err));
       const hint = fixHint(state.err);
@@ -591,15 +714,15 @@
     const warns = r ? r.warnings : [];
     const stale = !!(r && r.rules_id && state.rules && state.rules.rules_id !== r.rules_id);
     const strip = r ? h('div', { class: 'strip' },
-      h('span', { class: 'sm', title: `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` },
-        `${r.summary.cuboids} cuboid · ${presetName(r.preset)}${r.rules_modified ? '*' : ''}`),
+      h('span', { class: 'sm', title: state.msg || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
+                                       (state.last.restoredAt ? '. Kết quả lưu từ lần trước, bấm "Chạy lại QC" để cập nhật.' : '') },
+        state.busy ? h('span', { class: 'spin' }) : null,
+        state.msg || `${r.summary.cuboids} cuboid · ${presetName(r.preset)}${r.rules_modified ? '*' : ''}${state.last.restoredAt ? ' · kết quả cũ' : ''}`),
       warns.length ? h('button', { class: 'lnk', onclick: () => { state.showWarn = !state.showWarn; render(); } },
         `⚠ ${warns.length} lưu ý ${state.showWarn ? '▴' : '▾'}`) : null) : null;
     const warnPop = r && state.showWarn && warns.length ? h('div', { class: 'warnpop' }, warns.map((w) => h('div', {}, '• ' + w))) : null;
     const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi sau lần chạy này.'),
       h('button', { class: 'b sm', onclick: () => run(state.lastApply) }, 'Chạy lại')) : null;
-    const restored = r && state.last.restoredAt ? h('div', { class: 'status' },
-      `Kết quả lưu từ ${Math.max(0, Math.round((Date.now() - state.last.restoredAt) / 60000))} phút trước.`) : null;
 
     // ---- the loc nhanh theo muc do
     const setSev = (s) => { state.filter.severity = state.filter.severity === s ? '' : s; render(); };
@@ -616,12 +739,11 @@
       issues.map((i) => h('option', { value: i, selected: state.filter.issue === i }, `${nameOf(i)} (${counts[i]})`))) : null;
     const seg = (mode, text, tip) => h('button', { class: 'segb' + (state.groupBy === mode ? ' on' : ''), title: tip,
       onclick: () => { state.groupBy = mode; render(); } }, text);
-    const tools = r && r.items.length ? h('div', { class: 'tools' }, issueSel,
-      h('span', { class: 'seg' }, seg('object', 'Đối tượng', 'Gom theo đối tượng (nên dùng: sửa từng đối tượng một)'), seg('frame', 'Frame', 'Gom theo frame'))) : null;
-    const nav = r && items.length ? h('div', { class: 'bar' },
+    const tools = r && r.items.length ? h('div', { class: 'tools' },
       h('button', { class: 'b sm', title: 'Mục trước', onclick: () => step(-1) }, '◀'),
       h('button', { class: 'b sm', title: 'Mục sau', onclick: () => step(1) }, '▶'),
-      h('span', { class: 'cnt' }, state.active ? `${activeIndex(items) + 1} / ${items.length}` : `${items.length} mục`)) : null;
+      h('span', { class: 'cnt' }, state.active ? `${activeIndex(items) + 1}/${items.length}` : `${items.length}`), issueSel,
+      h('span', { class: 'seg' }, seg('object', 'Đối tượng', 'Gom theo đối tượng (nên dùng: sửa từng đối tượng một)'), seg('frame', 'Frame', 'Gom theo frame'))) : null;
 
     // ---- tong ket duyet co (do chinh xac thuc te theo loai co, khoang tin cay Wilson 95%)
     const sum = r && r.items.length ? L.verdictSummary(r.items, state.verdicts) : null;
@@ -697,7 +819,8 @@
         'Chỉ xem, chưa ghi được vào job (thiếu label/thuộc tính, xem ⚠ lưu ý). Cờ chỉ mang tính tham khảo.'))) : null;
 
     els.panel.className = 'panel' + (r || state.showRules ? ' tall' : '');
-    put(els.panel, header, acts, ...status, strip, warnPop, staleBox, restored, cards, tools, nav, review, list, foot);
+    applyLayout();
+    put(els.panel, header, acts, previewBox, ...status, strip, warnPop, staleBox, cards, tools, review, list, foot, els.rz);
     if (state.scrollToActive) {                                   // sau khi bam Truoc/Sau: dua muc dang chon vao tam nhin
       state.scrollToActive = false;
       const act = els.panel.querySelector('.it.act');

@@ -23,7 +23,12 @@ if (-not $env:CVAT_TOKEN -and -not $env:CVAT_PASS -and (Test-Path .\.cvat_login.
     $env:CVAT_USER = $saved.UserName
     $env:CVAT_PASS = $saved.GetNetworkCredential().Password
 }
-if (-not $env:CVAT_TOKEN) {
+$hasEnvFile = $false      # .env.cvat do ban tu dien (python tu doc file, khong can hoi lai)
+if (Test-Path .\.env.cvat) {
+    $t = Get-Content .\.env.cvat -Raw
+    if ($t -match '(?m)^\s*CVAT_TOKEN\s*=\s*\S' -or ($t -match '(?m)^\s*CVAT_USER\s*=\s*\S' -and $t -match '(?m)^\s*CVAT_PASS\s*=\s*\S')) { $hasEnvFile = $true }
+}
+if (-not $env:CVAT_TOKEN -and -not $hasEnvFile) {
     if (-not $env:CVAT_USER) { $env:CVAT_USER = Read-Host 'CVAT username' }
     if (-not $env:CVAT_PASS) {
         $sec = Read-Host 'CVAT password (an ky tu)' -AsSecureString

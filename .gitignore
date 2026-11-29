@@ -2,6 +2,7 @@
 data/
 # thong tin rieng cua tung may
 .cvat_login.xml
+.env.cvat
 .qc_token
 # san pham kiem thu extension tren trinh duyet (anh chup, GIF, log)
 data/browser_test/

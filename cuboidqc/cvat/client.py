@@ -1,6 +1,6 @@
 """Client toi thieu cho CVAT REST API (chi dung thu vien chuan).
 
-Dang nhap lay tu BIEN MOI TRUONG, khong bao gio ghi ra file hay in ra man hinh:
+Dang nhap lay tu BIEN MOI TRUONG (hoac file .env.cvat do nguoi dung tu dien, xem envfile.py), khong bao gio in ra man hinh:
   CVAT_HOST   (mac dinh http://localhost:8080)
   CVAT_TOKEN  khoa API (Authorization: Token ...)         hoac
   CVAT_USER + CVAT_PASS  (dang nhap qua /api/auth/login de lay khoa)
@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+from cuboidqc.cvat import envfile
 
 ACCEPT = "application/vnd.cvat+json"
 
@@ -48,13 +50,17 @@ class Client:
     # ---- dang nhap
     @classmethod
     def from_env(cls):
-        c = cls()
-        c.token = os.environ.get("CVAT_TOKEN")
+        fv = envfile.read()                             # .env.cvat do nguoi dung tu dien; bien moi truong dat san luon thang
+
+        def pick(k):
+            return os.environ.get(k) or fv.get(k)
+        c = cls(host=pick("CVAT_HOST"))
+        c.token = pick("CVAT_TOKEN")
         if not c.token:
-            user, pw = os.environ.get("CVAT_USER"), os.environ.get("CVAT_PASS")
+            user, pw = pick("CVAT_USER"), pick("CVAT_PASS")
             if not (user and pw):
                 raise SystemExit("Thieu thong tin dang nhap CVAT. Dat CVAT_TOKEN, hoac CVAT_USER va CVAT_PASS "
-                                 "(trong terminal cua ban, khong dua vao file).")
+                                 "(trong terminal cua ban) hoac dien vao file .env.cvat o thu muc goc repo.")
             c.login(user, pw)
         return c
 

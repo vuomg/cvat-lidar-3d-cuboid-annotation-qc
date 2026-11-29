@@ -90,6 +90,17 @@ Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang
 Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Extension không tự sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
 
+### Đăng nhập CVAT local (file `.env.cvat`) và dựng job demo
+Sao chép `.env.cvat.example` thành `.env.cvat` (hoặc dùng file `.env.cvat` đã tạo sẵn), tự điền `CVAT_USER` + `CVAT_PASS` (hoặc chỉ `CVAT_TOKEN`).
+File này đã nằm trong `.gitignore` và `.dockerignore`, không bao giờ commit; mật khẩu nằm **dạng chữ thường** trong file, nên chỉ dùng trên máy của bạn
+(muốn mã hóa thì dùng `scripts/save_login.ps1`). Biến môi trường đặt sẵn trong terminal luôn thắng file. Các lệnh `cuboidqc.cvat.*`
+và `scripts/demo.ps1` tự đọc file này.
+```powershell
+python -m cuboidqc.cvat.setup --demo data/demo_data --recreate      # tạo project / task / job cuboid-qc-demo (chỉ đụng project này)
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build   # server QC có ego pose của demo + bộ luật nuScenes
+```
+Mở job in ra ở cuối lệnh đầu. Trở lại cấu hình thường: `docker compose up -d`.
+
 ### Luật QC (bật/tắt và chỉnh ngưỡng)
 Có ba **bộ luật đặt tên** trong `configs/presets/`: `guideline_v1` (mặc định: chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
 tự đặt tắt sẵn), `guideline_plus` (cùng bảng kích thước nhưng bật thêm mọi kiểm tra của tool) và `nuscenes` (quy ước nuScenes, dùng cho demo
