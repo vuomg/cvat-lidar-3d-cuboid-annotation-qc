@@ -151,14 +151,14 @@
     * { box-sizing: border-box; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
     .panel { --bg:#171a21; --bg2:#1e222b; --bg3:#272c38; --line:#2c3240; --tx:#e8eaf0; --mut:#8e97a8;
              --err:#ff6b6b; --warn:#ffb454; --ok:#4cc38a; --acc:#5aa9ff; }
-    .fab { position: fixed; left: 64px; bottom: 16px; width: 44px; height: 44px; border-radius: 14px; border: 0;
+    .fab { position: fixed; right: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 14px; border: 0;
            background: linear-gradient(135deg,#2fa36b,#1f7a52); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .5px;
            cursor: pointer; z-index: 2147483000; box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: transform .12s; }
     .fab:hover { transform: translateY(-1px) scale(1.04); }
     .fab .n { position: absolute; top: -6px; right: -6px; background: #ff6b6b; border-radius: 10px; font-size: 10.5px;
               padding: 1px 6px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
     .panel.tall { height: min(84vh, 780px); }
-    .panel { position: fixed; left: 16px; bottom: 70px; width: 420px; max-height: 78vh; display: flex; flex-direction: column;
+    .panel { position: fixed; right: 16px; bottom: 70px; width: 420px; max-height: 78vh; zoom: 0.88; display: flex; flex-direction: column;
              background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 12px; z-index: 2147483000;
              box-shadow: 0 12px 36px rgba(0,0,0,.55); font-size: 13px; overflow: hidden; }
     .hd { display: flex; align-items: center; gap: 8px; padding: 11px 12px 11px 14px; background: var(--bg2); border-bottom: 1px solid var(--line); }
@@ -813,6 +813,9 @@
     const r = el.getBoundingClientRect();
     const opts = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + 20 };
     for (const t of ['pointerover', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']) el.dispatchEvent(new MouseEvent(t, opts));
+    // CVAT (ban cap nhat point cloud): nhap dup vao doi tuong se can giua camera vao no. Chua kiem chung tren CVAT 2.81.1 cua nhom.
+    await sleep(150);
+    el.dispatchEvent(new MouseEvent('dblclick', { ...opts, detail: 2, button: 0 }));
     return true;
   }
 
@@ -829,7 +832,9 @@
       await sleep(700);                                      // doi CVAT dung xong danh sach doi tuong cua frame moi
     }
     const cid = L.uiIdOf(state.uiIds, item);
-    if (cid !== null) await activateInSidebar(cid);
+    if (cid !== null && await activateInSidebar(cid)) {
+      setMsg(`Đã chọn đối tượng #${cid} (frame ${item.frame}). Camera chưa căn giữa thì nhấp đúp vào box trong CVAT.`);
+    }
   }
 
   /** Du phong khi khong dat duoc o frame: mo bang lien ket (tai lai trang; ket qua QC duoc khoi phuc tu sessionStorage). */

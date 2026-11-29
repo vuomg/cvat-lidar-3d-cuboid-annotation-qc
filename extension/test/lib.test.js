@@ -302,3 +302,10 @@ test('verdictCsv: tieu de, escape dau phay / ngoac kep, phan quyet va ID CVAT', 
   assert.equal(none[7], '');                         // chua duyet: de trong
   assert.equal(none[2], '');                         // khong biet ID CVAT
 });
+
+test('wilson: bien chinh xac - 0/n co can duoi dung 0 va n/n co can tren dung 1 voi moi n', () => {
+  for (let n = 1; n <= 100; n++) {
+    assert.strictEqual(L.wilson(0, n)[0], 0, 'k=0, n=' + n);
+    assert.strictEqual(L.wilson(n, n)[1], 1, 'k=n, n=' + n);
+  }
+});
