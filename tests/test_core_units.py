@@ -512,6 +512,14 @@ class TestBuildSuggestions(unittest.TestCase):
         self.assertEqual(out[("b", "BOX_OFFSET")]["kind"], "refit")
         self.assertEqual(len(out), 5)
 
+    def test_delete_suggestion_survives_a_later_non_duplicate_overlap(self):
+        a, b, c = ann("a", num_lidar_pts=1), ann("b", num_lidar_pts=9), ann("c", num_lidar_pts=9)
+        ctx = {"anns": [a, b, c], "cats": ["c", "c", "c"], "ranges": {}, "headings": [],
+               "overlaps": [(a, b, "c", "c", "ERROR", 0.9, 0.95), (a, c, "c", "c", "WARNING", 0.1, 0.2)]}
+        for order in (ctx["overlaps"], ctx["overlaps"][::-1]):
+            out = fixes.build_suggestions(dict(ctx, overlaps=order), medians={})
+            self.assertEqual(out[("a", "OVERLAP")]["kind"], "delete")
+
     def test_lidar_suggestions_skip_info_and_other_issues(self):
         a = ann("a", sample="s0")
         ctx = {"anns": [a]}
@@ -655,3 +663,39 @@ class TestMotionNeedsGlobalFrame(unittest.TestCase):
         anns[1]["size"] = [2.0, 6.0, 1.5]                              # track doi kich thuoc: khong phu thuoc he toa do
         rows, _ = qc.analyze(anns, cats, {}, sample_ts=ts, motion_valid=False)
         self.assertIn("TRACK_SIZE_DRIFT", {r[3] for r in rows})
+
+
+class TestCompactNotes(unittest.TestCase):
+    """Ghi chu ngan, giu dung thuat ngu / ky hieu (pts, IoU, yaw, w/l/h); khong cau dai."""
+
+    def test_lidar_detail_is_key_value(self):
+        expect = {("vehicle.car", 2): (22, 983, "class")}
+        a = {"token": "t", "num_lidar_pts": 3, "visibility_token": "vt"}
+        sev, detail = qc.check_lidar(a, "vehicle.car", {"t": 25.0}, {"vt": "4"}, expect)
+        self.assertEqual(sev, "ERROR")
+        self.assertTrue(detail.startswith("pts=3 < 4"), detail)
+        self.assertIn("d=25 m", detail)
+        self.assertIn("trung vị=22", detail)
+        self.assertNotIn("num_lidar_pts", detail)
+
+    def test_overlap_note(self):
+        anns = [ann("a"), ann("b", x=0.5)]
+        rows, _ = qc.analyze(anns, ["vehicle.car"] * 2, {}, sample_ts={"s0": 0})
+        det = [r[5] for r in rows if r[3] == "OVERLAP"]
+        self.assertTrue(det and det[0].startswith("IoU="), det)
+        self.assertIn("chứa", det[0])
+        self.assertRegex(det[0], r"với \S{1,8} \(")           # viewer.partner_of can mau nay
+
+    def test_heading_note(self):
+        anns = [ann("p", 0, sample="s0", prev=None, next="a", instance_token="i"),
+                ann("a", 5, sample="s1", yaw=math.pi, prev="p", next="n", instance_token="i"),
+                ann("n", 10, sample="s2", prev="a", next=None, instance_token="i")]
+        rows, _ = qc.analyze(anns, ["vehicle.car"] * 3, {}, sample_ts={"s0": 0, "s1": 500000, "s2": 1000000})
+        det = [r[5] for r in rows if r[3] == "HEADING_REVERSED"]
+        self.assertTrue(det and det[0].startswith("yaw lệch 180°"), det)
+        self.assertNotIn("so với vận tốc", det[0])
+
+    def test_fix_text_is_short_and_keeps_key_terms(self):
+        text = fixes.fix_lidar({"token": "a"}, None)["text"]
+        self.assertLessEqual(len(text), 60, text)
+        self.assertIn("point cloud", text)

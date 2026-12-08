@@ -103,6 +103,13 @@ MUTATIONS = [
     ("cuboidqc/evaluation/pilot_kit.py", "need = ACCEPT_INJECTED if (key, frame) in bad_shape else ACCEPT_UNCHANGED", "need = ACCEPT_UNCHANGED", "pilot: loi chen chua sua van duoc nhan (nguong box dung)"),
     ("cuboidqc/evaluation/pilot_kit.py", "if qc.angle_diff(qc.yaw_of(g[\"rotation\"]), qc.yaw_of(c[\"rotation\"])) > math.pi / 2:", "if False:", "pilot: IoU khong phan biet box bi lat 180 do"),
     ("cuboidqc/evaluation/pilot_kit.py", "\"rounds_returned\": first_ok if first_ok is not None else len(rs)", "\"rounds_returned\": (first_ok + 1) if first_ok is not None else len(rs)", "pilot: dem sai so vong bi tra lai"),
+    ("cuboidqc/core/fixes.py", "if out.get(k, {}).get(\"kind\") != \"delete\":", "if True:", "fix: cap chong nhau sau ghi de goi y xoa box trung"),
+    ("cuboidqc/viewer/build.py", "if issue == \"OVERLAP\" else None", "if False else None", "viewer: khong to sang box doi tac"),
+    ('cuboidqc/evaluation/pilot_kit.py', 'return neutral, [i for i in injected if i["expect_issue"] in PILOT_ISSUES]', 'return neutral, injected', 'pilot: loi ngoai 4 rule van bi doi sua'),
+    ('cuboidqc/evaluation/pilot_kit.py', 'if len(set(names)) != len(names):', 'if False:', 'pilot: trung ten frame khong bi chan'),
+    ('cuboidqc/cvat/gate.py', 'if not has_pose:', 'if False:', 'gate: thieu ego pose van PASS'),
+    ('cuboidqc/cvat/gate.py', 'return all(n in have for n in names if n)', 'return True', 'gate: coi nhu du ego pose'),
+    ('cuboidqc/cvat/gate.py', 'res = cj.run(client, job_id, None, meta if pose else None, preset=PRESET)', 'res = cj.run(client, job_id, None, meta if pose else None)', 'gate: khong dung bo luat cua de'),
 ]
 
 

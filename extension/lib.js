@@ -283,11 +283,86 @@
     return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
   }
 
+  /** Tach so do / nguong ra khoi ghi chu cua 4 rule cua de: tra ve {metric, observed, ...} hoac null (rule khac: khong doan). */
+  function deviationOf(note) {
+    const n = String(note || '');
+    const num = (x) => Number(x);
+    let m = /^LOW_LIDAR_PTS:\s*pts=(\d+)\s*<\s*(\d+)(?:.*?\|\s*d=(\d+)\s*m)?(?:.*?trung vị=(\d+))?/.exec(n);
+    if (m) {
+      const d = { metric: 'pts', observed: num(m[1]), expected_min: num(m[2]) };
+      if (m[3] !== undefined) d.distance_m = num(m[3]);
+      if (m[4] !== undefined) d.median = num(m[4]);
+      return d;
+    }
+    m = /^BAD_SIZE:\s*([wlh])=([\d.]+)\s+ngoài\s*\[([\d.]+),\s*([\d.]+)\]/.exec(n);
+    if (m) {
+      const v = num(m[2]), lo = num(m[3]), hi = num(m[4]);
+      return { metric: m[1], observed: v, expected_min: lo, expected_max: hi, direction: v < lo ? 'below' : 'above' };
+    }
+    m = /^OVERLAP:\s*IoU=([\d.]+),\s*chứa\s+(\d+)%\s+với\s+(\S+)/.exec(n);
+    if (m) return { metric: 'IoU', observed: num(m[1]), contain_pct: num(m[2]), partner: m[3] };
+    m = /^HEADING_REVERSED:\s*yaw lệch\s+(\d+)°.*?,\s*([\d.]+)\s*m\/s/.exec(n);
+    if (m) return { metric: 'yaw_diff_deg', observed: num(m[1]), speed_mps: num(m[2]) };
+    return null;
+  }
+
+  /** JSON ket qua: moi (box, loai co) mot muc, kem `deviation` (lech ve cai gi) va phan quyet (ok / fp / null neu chua duyet). */
+  function verdictJson(jobId, items, verdicts, uiIds) {
+    const flags = [];
+    for (const it of items) {
+      const done = new Set();
+      for (const n of it.notes || []) {
+        const issue = noteIssue(n);
+        if (!issue || done.has(issue)) continue;
+        done.add(issue);
+        const cid = uiIdOf(uiIds, it);
+        flags.push({
+          frame: it.frame, object_id: cid === null ? null : cid,
+          track_id: it.track_id === null || it.track_id === undefined ? null : it.track_id,
+          class: it.label, issue, severity: it.severity,
+          verdict: verdicts[verdictKey(it.token, issue)] || null,
+          deviation: deviationOf(n), note: n,
+        });
+      }
+    }
+    return JSON.stringify({ job: jobId, flags }, null, 2) + '\n';
+  }
+
+  /** Viec can lam cho mot ghi chu cua 4 rule cua de (mot cau ngan); null voi rule khac. */
+  function actionOf(note, uiIds) {
+    const d = deviationOf(note);
+    if (!d) return null;
+    if (d.metric === 'pts') return `${d.observed} điểm • Xóa nếu trống`;
+    if (d.metric === 'IoU') {
+      const m = /^([ts])(\d+)/.exec(d.partner);
+      const id = m && uiIds ? uiIds[m[1] === 't' ? 'track' : 'shape'][m[2]] : undefined;
+      return `Chồng ${id === undefined ? 'box khác' : '#' + id} • Tách/xóa`;
+    }
+    if (d.metric === 'yaw_diff_deg') {
+      return Math.abs(d.observed - 180) <= 30 ? 'Quay ngược box' : `Xoay theo hướng đi • lệch ${d.observed}°`;
+    }
+    return `${{ w: 'Rộng', l: 'Dài', h: 'Cao' }[d.metric]} ${d.observed} m • chuẩn ${d.expected_min}–${d.expected_max} m`;
+  }
+
+  /** Loai loi chung cua ca nhom (ghi mot lan o dau nhom, khong lap o tung frame); null neu cac muc khac nhau. */
+  function commonIssues(items) {
+    if (!items.length) return null;
+    const sig = (it) => [...it.issues].sort().join();
+    return items.every((it) => sig(it) === sig(items[0])) ? items[0].issues : null;
+  }
+
+  /** Dong tom tat o chan panel. */
+  function footText(r, preview) {
+    return preview ? `Sửa ${r.stats.applied} box \u2022 giữ ${r.stats.skipped} gợi ý` :
+      `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
+  }
+
   function filterItems(items, f) {
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, wilson, noteIssue, verdictKey, verdictSummary, verdictCsv };
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, wilson, noteIssue, verdictKey, verdictSummary, verdictCsv, deviationOf, verdictJson, actionOf,
+           commonIssues, footText };
 });

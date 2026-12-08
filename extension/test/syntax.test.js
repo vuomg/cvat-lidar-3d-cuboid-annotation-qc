@@ -17,3 +17,10 @@ test('manifest.json hop le va tro toi file co that', () => {
   const files = [m.background.service_worker, m.options_page, ...m.content_scripts.flatMap((c) => c.js)];
   for (const f of files) assert.ok(fs.existsSync(path.join(dir, f)), f);
 });
+
+// Khai bao trung ten trong cung mot cap: ban sau de ban truoc ma khong bao loi (tung lam Truoc/Sau di sai thu tu).
+test('content.js khong khai bao trung ham', () => {
+  const src = fs.readFileSync(path.join(dir, 'content.js'), 'utf8');
+  const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});

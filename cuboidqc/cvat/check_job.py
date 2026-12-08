@@ -28,14 +28,14 @@ def frame_names(meta):
     return [""] * int(meta.get("start_frame") or 0) + [f["name"] for f in meta.get("frames", [])]
 
 
-def run(client, job_id, profile, meta=None, coords="ego", frame_dt=0.5, say=lambda m: None):
+def run(client, job_id, profile, meta=None, coords="ego", frame_dt=0.5, say=lambda m: None, preset=None):
     """Tra ket qua cua QcService.run (summary, items, warnings...), cong them 'task_id'. Chi gui yeu cau GET."""
     job = client.request("GET", "/api/jobs/%d" % job_id)
     dmeta = client.request("GET", "/api/jobs/%d/data/meta" % job_id)
     ann = client.get_annotations(job_id)
     labels = client.labels(job_id=job_id)
     names = frame_names(dmeta)
-    svc = QcService(profile, meta, coords, frame_dt)
+    svc = QcService(profile, meta, coords, frame_dt, preset=preset)
     key = "job%d" % job_id
     needed = QcService.needed_frames(ann)
     say("Job %d: %d cuboid tren %d frame, doc point cloud..." % (job_id, _count_cuboids(ann), len(needed)))

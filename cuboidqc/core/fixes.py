@@ -92,9 +92,9 @@ def fix_heading(a, diff_deg, vel_yaw):
     yaw = qc.yaw_of(a["rotation"])
     if abs(diff_deg - 180) <= 30:
         return {"kind": "flip_yaw", "box": box_of(a, yaw + math.pi),
-                "text": "Lật hướng 180° (yaw lệch %.0f° so với hướng di chuyển)" % diff_deg}
+                "text": "Lật hướng 180° (yaw lệch %.0f°)" % diff_deg}
     return {"kind": "align_yaw", "box": box_of(a, vel_yaw),
-            "text": "Căn theo hướng di chuyển (yaw lệch %.0f°)" % diff_deg}
+            "text": "Căn yaw theo hướng đi (lệch %.0f°)" % diff_deg}
 
 
 def fix_overlap(a, b, cat_a, cat_b, iou, cont):
@@ -104,11 +104,11 @@ def fix_overlap(a, b, cat_a, cat_b, iou, cont):
         victim = a if (na, a["token"]) <= (nb, b["token"]) else b
         if victim is a:
             return {"kind": "delete", "delete": a["token"], "box": None,
-                    "text": "Có vẻ là box trùng (IoU %.2f). Giữ box nhiều điểm hơn, xóa box này" % iou}
+                    "text": "Box trùng (IoU %.2f): giữ box nhiều pts hơn, xóa box này" % iou}
         return {"kind": "review", "box": None,
-                "text": "Có vẻ là box trùng (IoU %.2f). Nên xóa box kia (%s), giữ box này" % (iou, b["token"][:8])}
+                "text": "Box trùng (IoU %.2f): nên xóa box kia (%s), giữ box này" % (iou, b["token"][:8])}
     return {"kind": "review", "box": None,
-            "text": "Hai box chong nhau (IoU %.2f, chua %.0f%%). Tach box ra hoac xoa neu thua" % (iou, 100 * cont)}
+            "text": "Chồng nhau (IoU %.2f, chứa %.0f%%): tách hoặc xóa box thừa" % (iou, 100 * cont)}
 
 
 def refit_box(a, pts):
@@ -147,7 +147,7 @@ def refit_box(a, pts):
 def fix_lidar(a, pts):
     if pts is None:
         return {"kind": "review", "box": None,
-                "text": "Ít điểm LiDAR: kiểm tra box có đúng vật thể không (không có point cloud để tự động dịch box)"}
+                "text": "Kiểm tra vật thể (thiếu point cloud, không tự dịch box)"}
     nb, cur, best = refit_box(a, pts)
     if nb:
         shift = math.hypot(nb["translation"][0] - a["translation"][0], nb["translation"][1] - a["translation"][1])
@@ -155,9 +155,9 @@ def fix_lidar(a, pts):
                 "text": "Dịch box %.1f m tới chỗ dày điểm hơn: %d -> %d điểm" % (shift, cur, best)}
     if cur == 0 and best == 0:
         return {"kind": "review", "box": None,
-                "text": "Không có điểm nào quanh box (±%.1f m): có thể là box ma, cần xóa hoặc xác minh" % REFIT_RADIUS}
+                "text": "Không có pts quanh box (±%.1f m): có thể là box ma, xóa hoặc xác minh" % REFIT_RADIUS}
     return {"kind": "review", "box": None,
-            "text": "Ít điểm nhưng dịch box không cải thiện thêm: kiểm tra thủ công (vật bị che / xa?)"}
+            "text": "Ít pts, dịch box không cải thiện: kiểm tra thủ công (che / xa?)"}
 
 
 def build_suggestions(ctx, lid=None, medians=None):
@@ -173,8 +173,10 @@ def build_suggestions(ctx, lid=None, medians=None):
     for a, cat, _sev, diff, _speed, vel_yaw in ctx["headings"]:
         out[(a["token"], "HEADING_REVERSED")] = fix_heading(a, diff, vel_yaw)
     for a, b, ca, cb, _sev, iou, cont in ctx["overlaps"]:
-        out[(a["token"], "OVERLAP")] = fix_overlap(a, b, ca, cb, iou, cont)
-        out[(b["token"], "OVERLAP")] = fix_overlap(b, a, cb, ca, iou, cont)
+        for x, y, cx, cy in ((a, b, ca, cb), (b, a, cb, ca)):
+            k = (x["token"], "OVERLAP")
+            if out.get(k, {}).get("kind") != "delete":       # box chong nhieu box: khong de cap sau ghi de goi y xoa box trung
+                out[k] = fix_overlap(x, y, cx, cy, iou, cont)
     for a, _cat, _sev, _detail, ref in ctx.get("size_drifts", []):
         b = box_of(a)
         b["size"] = list(ref)

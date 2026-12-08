@@ -1,7 +1,9 @@
 """Bo cong cu pilot nho: ke hoach can bang, gold, reviewer tu dong, dem vong tra lai, luong dau-cuoi voi CVAT gia."""
 import copy
 import csv
+import io
 import json
+import zipfile
 import math
 import os
 import sys
@@ -27,6 +29,9 @@ def make_scene(d):
     os.makedirs(os.path.join(d, "frames"))
     with open(os.path.join(d, "frames", "f0.pcd"), "wb") as f:
         f.write(b"x")
+    with open(os.path.join(d, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"scene": "s", "frames": [{"name": "f%d.pcd" % i, "sample_token": "t%d" % i, "timestamp": i,
+                                             "ego_translation": [i, 0, 0], "ego_rotation": [1, 0, 0, 0]} for i in range(3)]}, f)
     with open(os.path.join(d, "labels.json"), "w", encoding="utf-8") as f:
         json.dump([{"name": "Car", "attributes": []}], f)
     a_good = [pts(10), pts(11), pts(12)]
@@ -112,6 +117,58 @@ class TestGoldAndIou(unittest.TestCase):
         m = pk.match_tracks(n, ann)
         self.assertEqual(len(set(m.values())), 5)                          # moi track ghep voi mot id rieng
         self.assertEqual(m["A"], 1)
+
+
+class TestPilotScope(unittest.TestCase):
+    """Loi chen ma bo luat n2_04c khong kiem (dich box) phai duoc bo khoi pilot; ten frame phai rieng theo canh."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_offset_injection_is_restored_and_dropped(self):
+        d = os.path.join(self.tmp.name, "demo_scene-0002")
+        neutral, injected = make_scene(d)
+        good = neutral["tracks"][1]["shapes"][0]["points"]
+        neutral["tracks"][1]["shapes"][0]["points"] = pts(33)
+        injected.append({"kind": "offset_car", "expect_issue": "BOX_OFFSET", "track": "B", "frame": 0, "original_points": good})
+        for name, obj in (("annotations.json", neutral), ("injected.json", injected)):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+        n2, inj2 = pk.load_scene(d)
+        self.assertEqual(n2["tracks"][1]["shapes"][0]["points"], good)
+        self.assertEqual({i["expect_issue"] for i in inj2}, {"BAD_SIZE", "OVERLAP", "LOW_LIDAR_PTS"})
+        self.assertNotIn(("B", 0), pk.gold_of(n2, inj2)[1])
+
+    def test_pilot_issues_are_the_checks_enabled_by_the_preset(self):
+        from cuboidqc import paths
+        from cuboidqc.core import rules
+        with open(paths.CONFIGS / "presets" / "n2_04c.json", encoding="utf-8") as f:
+            off = set(json.load(f)["disabled"])
+        self.assertEqual(set(pk.PILOT_ISSUES), set(rules.CHECKS) - off)
+
+    def test_merged_meta_has_unique_scene_prefixed_names(self):
+        dirs = {}
+        for s in ("scene-1", "scene-2"):
+            dirs[s] = os.path.join(self.tmp.name, "demo_" + s)
+            make_scene(dirs[s])
+        extra = os.path.join(self.tmp.name, "demo_data")
+        make_scene(extra)
+        m = pk.merged_meta([("scene-1", dirs["scene-1"]), ("scene-2", dirs["scene-2"])], extra)
+        names = [f["name"] for f in m["frames"]]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("scene-1_f0.pcd", names)
+        self.assertIn("scene-2_f2.pcd", names)
+        self.assertIn("f0.pcd", names)                                     # job demo cu giu ten goc
+
+    def test_merged_meta_rejects_duplicate_names(self):
+        d = os.path.join(self.tmp.name, "demo_scene-1")
+        make_scene(d)
+        with self.assertRaises(ValueError):
+            pk.merged_meta([("a", d), ("a", d)], None)
+
+    def test_plan_prefix(self):
+        self.assertTrue(all(r["task"].startswith("demo2|") for r in pk.plan(["s1", "s2"], ["A1", "A2"], prefix="demo2")))
 
 
 class TestEvaluate(unittest.TestCase):
@@ -209,6 +266,7 @@ class FakeCvat:
     host = "http://fake"
 
     def __init__(self):
+        self.zips = []
         self.projects, self.tasks, self.ann = {}, {}, {}
         self.n = 0
 
@@ -228,7 +286,7 @@ class FakeCvat:
         return {"id": self.n}
 
     def upload_task_data(self, tid, files):
-        pass
+        self.zips.append(zipfile.ZipFile(io.BytesIO(files[0][1])).namelist())
 
     def task_jobs(self, tid):
         return [{"id": 100 + tid}]
@@ -265,6 +323,9 @@ class TestEndToEnd(unittest.TestCase):
         cvat = FakeCvat()
         tasks = pk.cmd_setup(A, client=cvat)
         self.assertEqual(len(tasks), 2)
+        self.assertEqual(cvat.zips[0], ["scene-0001_f0.pcd"])               # ten frame tai len co tien to canh
+        with open(str(pk.PILOT_DIR / "meta.json"), encoding="utf-8") as f:
+            self.assertIn("scene-0001_f0.pcd", [x["name"] for x in json.load(f)["frames"]])
         self.assertEqual(len(cvat.projects), 1)                            # chi dung project demo, khong tao project khac
         name = plan[0]["task"]
 

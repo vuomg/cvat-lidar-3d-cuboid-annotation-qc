@@ -69,6 +69,12 @@ def choose(merged, max_items, only=None):
     return pick_items(merged, max_items)
 
 
+def partner_of(issue, detail):
+    """Token (8 ky tu dau) cua box doi tac trong detail cua co OVERLAP do qc.py sinh; None neu khong co."""
+    m = re.search(r"với (\S{1,8}) \(", detail) if issue == "OVERLAP" else None
+    return m.group(1) if m else None
+
+
 def build(root, version, max_items, report_path, only=None):
     ctx = {}
     rows = qc.run(root, version, report_path, quiet=True, ctx_out=ctx)
@@ -107,10 +113,7 @@ def build(root, version, max_items, report_path, only=None):
         keep = (rng.sample(inner, NEAR_CAP) if len(inner) > NEAR_CAP else inner) + \
                (rng.sample(outer, FAR_CAP) if len(outer) > FAR_CAP else outer)
 
-        partner = None
-        m = re.search(r"voi ([0-9a-f]{8}) ", detail) if issue == "OVERLAP" else None
-        if m:
-            partner = m.group(1)
+        partner = partner_of(issue, detail)
         neighbors = []
         for o in by_sample[sample]:
             if o["token"] == tok:

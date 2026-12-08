@@ -34,10 +34,11 @@ ACCEPT_INJECTED = 0.7      # loi chen duoc coi la da sua khi IoU 3D co huong voi
 ACCEPT_UNCHANGED = 0.5     # box dung khong duoc bi lam hong: IoU 3D co huong voi gold >= 0.5
 PLAN_COLS = ["task", "scene", "annotator", "group"]
 ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved", "time"]
+PILOT_ISSUES = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED")      # 4 rule cua de (bo luat n2_04c)
 
 
 # ------------------------------------------------------------------ ke hoach
-def plan(scenes, annotators, seed=1):
+def plan(scenes, annotators, seed=1, prefix="pilot"):
     """Moi canh duoc lam o CA HAI nhom (baseline / tool) boi HAI annotator khac nhau (ghep cap theo canh); luan phien de moi annotator
     co so task baseline va tool bang nhau (chinh xac khi so canh chia het cho 2 * so annotator, xap xi bang nhau trong truong hop khac).
     `seed` chi xao thu tu canh. Tra list dict(task, scene, annotator, group)."""
@@ -50,7 +51,7 @@ def plan(scenes, annotators, seed=1):
         a, b = annotators[i % n], annotators[(i + 1) % n]
         baseline, tool = (a, b) if (i // n) % 2 == 0 else (b, a)
         for who, group in ((baseline, "baseline"), (tool, "tool")):
-            rows.append({"task": "pilot|%s|%s|%s" % (scene, who, group), "scene": scene, "annotator": who, "group": group})
+            rows.append({"task": "%s|%s|%s|%s" % (prefix, scene, who, group), "scene": scene, "annotator": who, "group": group})
     return rows
 
 
@@ -77,7 +78,45 @@ def load_scene(scene_dir):
     if os.path.exists(inj_path):
         with open(inj_path, encoding="utf-8") as f:
             injected = json.load(f)
-    return neutral, injected
+    return restrict(neutral, injected)
+
+
+def restrict(neutral, injected):
+    """Bo cac loi chen ma 4 rule cua de khong kiem (vd. dich box): tra box ve points goc va xoa khoi so loi."""
+    drop = [i for i in injected if i["expect_issue"] not in PILOT_ISSUES and i.get("original_points")]
+    orig = {(i["track"], i["frame"]): i["original_points"] for i in drop}
+    for t in neutral["tracks"]:
+        for s in t["shapes"]:
+            if (t["key"], s["frame"]) in orig:
+                s["points"] = orig[(t["key"], s["frame"])]
+    return neutral, [i for i in injected if i["expect_issue"] in PILOT_ISSUES]
+
+
+def frame_prefix(scene):
+    return scene + "_"
+
+
+def merged_meta(scenes, demo_dir=None):
+    """meta.json gop cho server QC: scenes = [(ten canh, thu muc canh)], ten frame them tien to canh (cac canh deu dat 000000.pcd...).
+    demo_dir: them meta cua job demo cu (giu ten goc). Trung ten -> ValueError (se ap nham ego pose)."""
+    frames = []
+    for scene, d in list(scenes) + ([(None, demo_dir)] if demo_dir else []):
+        with open(os.path.join(d, "meta.json"), encoding="utf-8") as f:
+            for m in json.load(f)["frames"]:
+                frames.append(dict(m, name=(frame_prefix(scene) if scene else "") + m["name"]))
+    names = [f["name"] for f in frames]
+    if len(set(names)) != len(names):
+        raise ValueError("Trung ten frame trong meta gop: ego pose se bi ap nham canh")
+    return {"frames": frames}
+
+
+def write_meta(scenes):
+    demo = paths.DATA / "demo_data"
+    m = merged_meta([(s, scene_dir(s)) for s in sorted(set(scenes))], str(demo) if (demo / "meta.json").exists() and PILOT_DIR.parent == paths.DATA else None)
+    out = str(PILOT_DIR / "meta.json")
+    with open(paths.ensure_parent(out), "w", encoding="utf-8") as f:
+        json.dump(m, f)
+    return out
 
 
 def gold_of(neutral, injected):
@@ -231,7 +270,7 @@ def save_tasks(d):
 
 def cmd_plan(a):
     scenes = a.scenes.split(",") if a.scenes else _scenes()
-    rows = plan(scenes, [x.strip() for x in a.annotators.split(",")], a.seed)
+    rows = plan(scenes, [x.strip() for x in a.annotators.split(",")], a.seed, getattr(a, "prefix", "pilot"))
     write_csv(str(PILOT_DIR / "plan.csv"), PLAN_COLS, rows)
     print("Da ghi %s (%d task, %d canh)" % (PILOT_DIR / "plan.csv", len(rows), len(scenes)))
     for who in sorted({r["annotator"] for r in rows}):
@@ -252,6 +291,7 @@ def cmd_setup(a, client=None):
         with open(os.path.join(first, "labels.json"), encoding="utf-8") as f:
             project = c.create_project(cs.PROJECT_NAME, json.load(f))
     label_ids, _ = cs.label_maps(c.labels(project_id=project["id"]))
+    print("Ego pose cho server QC:", write_meta([r["scene"] for r in rows]))
     tasks = load_tasks()
     for r in rows:
         if r["task"] in tasks:
@@ -260,7 +300,7 @@ def cmd_setup(a, client=None):
         d = scene_dir(r["scene"])
         neutral, _inj = load_scene(d)
         t = c.create_task(r["task"], project["id"])
-        c.upload_task_data(t["id"], [("frames.zip", cs.make_zip(os.path.join(d, "frames")))])
+        c.upload_task_data(t["id"], [("frames.zip", cs.make_zip(os.path.join(d, "frames"), frame_prefix(r["scene"])))])
         jid = c.task_jobs(t["id"])[0]["id"]
         c.put_annotations(jid, cs.build_payload(neutral, label_ids))
         tracks = match_tracks(neutral, c.get_annotations(jid))
@@ -329,6 +369,7 @@ def main():
     p.add_argument("--annotators", required=True, help="vd. A1,A2")
     p.add_argument("--scenes", help="vd. scene-0061,scene-0103 (mac dinh: moi data/demo_scene-*)")
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--prefix", default="pilot", help="tien to ten task (doi khi tao lai de khong lan voi task cu)")
     sub.add_parser("setup")
     for name in ("start", "review"):
         q = sub.add_parser(name)

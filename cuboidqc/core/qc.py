@@ -210,16 +210,16 @@ def check_lidar(a, cat, dist, vis, expect):
         if med < MIN_EXPECTED_MEDIAN:    # vung nay vat nao cung it diem -> khong the ket luan
             return None
         thr =max(1, int(round(LOW_FRAC * med)))
-        where = "d=%.0f m [%s], trung vị %s=%d (n=%d)" % (d, bin_label(dist_bin(d)), src, med, cnt)
+        where = "d=%.0f m [%s] | trung vị=%d (n=%d, %s)" % (d, bin_label(dist_bin(d)), med, cnt, src)
     else:   # khong co khoang cach / it mau -> nguong co dinh
         thr = min_pts_for(cat)
         where = "ngưỡng cố định"
     if n >= thr:
         return None
     if level in ("v0-40", "1"):          # bi che >60%: it diem la binh thuong
-        return ("INFO", "num_lidar_pts=%d < %d, bị che nhiều; %s" % (n, thr, where))
+        return ("INFO", "pts=%d < %d, bị che nhiều | %s" % (n, thr, where))
     sev = "ERROR" if level in WELL_VISIBLE else "WARNING"
-    return (sev, "num_lidar_pts=%d < %d; %s" % (n, thr, where))
+    return (sev, "pts=%d < %d | %s" % (n, thr, where))
 
 
 def build_size_ranges(rows):
@@ -649,14 +649,14 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
             note = ("; theo guideline người ngồi trên xe phải nằm TRONG box Two_wheels, không gán Pedestrian riêng"
                     if RIDER_INSIDE_BOX and is_rider_pair(ca, cb) else "")
             rows.append((x["sample_token"], x["token"], cx, "OVERLAP", sev,
-                         "IoU3D=%.2f, chứa=%.0f%% với %s (%s)%s" % (iou, 100 * cont, y["token"][:8],
+                         "IoU=%.2f, chứa %.0f%% với %s (%s)%s" % (iou, 100 * cont, y["token"][:8],
                                                                     cb if x is a else ca, note)))
 
     # --- Huong nguoc chieu di chuyen ---
     headings = check_heading(anns_motion or anns, cats, sample_ts) if motion_valid else []
     for a, cat, sev, diff, speed, _vel_yaw in headings:
         rows.append((a["sample_token"], a["token"], cat, "HEADING_REVERSED", sev,
-                     "yaw lệch %.0f° so với vận tốc, tốc độ %.1f m/s" % (diff, speed)))
+                     "yaw lệch %.0f° so với hướng đi, %.1f m/s" % (diff, speed)))
 
     # --- Theo guideline: khoa kich thuoc track, yaw muot, quy dao, che > 6 frame, pham vi ---
     motion = anns_motion or anns

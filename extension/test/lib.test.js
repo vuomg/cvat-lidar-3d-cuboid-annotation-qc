@@ -309,3 +309,62 @@ test('wilson: bien chinh xac - 0/n co can duoi dung 0 va n/n co can tren dung 1 
     assert.strictEqual(L.wilson(n, n)[1], 1, 'k=n, n=' + n);
   }
 });
+
+test('deviationOf: tach so do, nguong va khoang cach ra khoi ghi chu cua 4 rule', () => {
+  assert.deepEqual(L.deviationOf('LOW_LIDAR_PTS: pts=3 < 4 | d=25 m [20-30m] | trung vị=22 (n=983, class)'),
+    { metric: 'pts', observed: 3, expected_min: 4, distance_m: 25, median: 22 });
+  assert.deepEqual(L.deviationOf('BAD_SIZE: w=0.10 ngoài [1.40, 2.40] (guideline)'),
+    { metric: 'w', observed: 0.1, expected_min: 1.4, expected_max: 2.4, direction: 'below' });
+  assert.deepEqual(L.deviationOf('BAD_SIZE: h=3.50 ngoài [1.10, 2.40] (data n=9 tracks=3)'),
+    { metric: 'h', observed: 3.5, expected_min: 1.1, expected_max: 2.4, direction: 'above' });
+  assert.deepEqual(L.deviationOf('OVERLAP: IoU=0.31, chứa 80% với a1b2c3d4 (vehicle.car)'),
+    { metric: 'IoU', observed: 0.31, contain_pct: 80, partner: 'a1b2c3d4' });
+  assert.deepEqual(L.deviationOf('HEADING_REVERSED: yaw lệch 175° so với hướng đi, 6.2 m/s'),
+    { metric: 'yaw_diff_deg', observed: 175, speed_mps: 6.2 });
+  assert.equal(L.deviationOf('YAW_JUMP: gi do'), null);          // rule khac: khong doan
+  assert.equal(L.deviationOf(''), null);
+});
+
+test('verdictJson: moi (box, loai co) mot muc, co deviation, verdict null khi chua duyet', () => {
+  const m = L.uiIdMap({ shapes: [], tracks: [{ id: 1 }] });
+  const items = [rv('t1:3', ['LOW_LIDAR_PTS: pts=3 < 4 | d=25 m [20-30m] | trung vị=22 (n=983, class)',
+                              'BAD_SIZE: w=0.10 ngoài [1.40, 2.40] (guideline)'], { frame: 3 })];
+  const out = JSON.parse(L.verdictJson(2876, items, { 't1:3|BAD_SIZE': 'fp' }, m));
+  assert.equal(out.job, 2876);
+  assert.equal(out.flags.length, 2);
+  const [lid, size] = out.flags;
+  assert.equal(lid.issue, 'LOW_LIDAR_PTS');
+  assert.equal(lid.verdict, null);
+  assert.equal(lid.deviation.observed, 3);
+  assert.equal(lid.frame, 3);
+  assert.equal(lid.object_id, 1);
+  assert.equal(size.verdict, 'fp');
+  assert.equal(size.deviation.expected_max, 2.4);
+  assert.equal(size.class, 'Car');
+});
+
+test('actionOf: moi loi mot cau viec can lam, khong kem so lieu thong ke', () => {
+  const m = { track: { 12: 4 }, shape: { 34: 7 } };
+  assert.equal(L.actionOf('LOW_LIDAR_PTS: pts=3 < 4 | d=30 m [20-30m] | trung vị=22 (n=983, class)', m),
+    '3 điểm • Xóa nếu trống');
+  assert.equal(L.actionOf('BAD_SIZE: w=0.10 ngoài [1.40, 2.40] (guideline)', m), 'Rộng 0.1 m • chuẩn 1.4–2.4 m');
+  assert.equal(L.actionOf('OVERLAP: IoU=0.31, chứa 80% với t12:5 (vehicle.car)', m), 'Chồng #4 • Tách/xóa');
+  assert.equal(L.actionOf('OVERLAP: IoU=0.31, chứa 80% với s34 (vehicle.car)', m), 'Chồng #7 • Tách/xóa');
+  assert.equal(L.actionOf('OVERLAP: IoU=0.31, chứa 80% với t99:5 (vehicle.car)', null), 'Chồng box khác • Tách/xóa');
+  assert.equal(L.actionOf('HEADING_REVERSED: yaw lệch 175° so với hướng đi, 6.2 m/s', m), 'Quay ngược box');
+  assert.equal(L.actionOf('HEADING_REVERSED: yaw lệch 130° so với hướng đi, 6.2 m/s', m), 'Xoay theo hướng đi • lệch 130°');
+  assert.equal(L.actionOf('YAW_JUMP: gi do', m), null);          // rule khac: giu ghi chu goc
+});
+
+test('commonIssues: ca nhom cung loai loi thi tra ve de ghi mot lan o dau nhom; khac nhau thi null', () => {
+  assert.deepEqual(L.commonIssues([{ issues: ['OVERLAP', 'BAD_SIZE'] }, { issues: ['BAD_SIZE', 'OVERLAP'] }]), ['OVERLAP', 'BAD_SIZE']);
+  assert.equal(L.commonIssues([{ issues: ['OVERLAP'] }, { issues: ['BAD_SIZE'] }]), null);
+  assert.equal(L.commonIssues([{ issues: ['OVERLAP'] }, { issues: ['OVERLAP', 'BAD_SIZE'] }]), null);
+  assert.equal(L.commonIssues([]), null);
+});
+
+test('footText: mot dong ngan, khac nhau giua xem thuong va xem truoc tu sua', () => {
+  const r = { summary: { flagged: 50 }, stats: { suggestions: 37, applied: 5, skipped: 12 } };
+  assert.equal(L.footText(r, false), '50 mục xem • +37 box gợi ý');
+  assert.equal(L.footText(r, true), 'Sửa 5 box • giữ 12 gợi ý');
+});

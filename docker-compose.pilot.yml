@@ -1,0 +1,7 @@
+# Server QC cho pilot / demo: ego pose gop cua cac canh (ten frame co tien to canh), 4 rule cua de.
+# Can data/pilot/meta.json (do `pilot_kit setup` tao). Chay: docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build
+services:
+  qc-server:
+    command: ["--no-auth", "--meta", "/pilot/meta.json", "--preset", "n2_04c"]
+    volumes:
+      - ./data/pilot:/pilot:ro

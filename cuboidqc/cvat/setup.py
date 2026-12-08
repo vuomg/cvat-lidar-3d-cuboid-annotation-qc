@@ -17,13 +17,13 @@ from cuboidqc.cvat.client import Client
 PROJECT_NAME = "cuboid-qc-demo"
 
 
-def make_zip(frames_dir):
+def make_zip(frames_dir, prefix=""):
     """Nen cac .pcd thanh mot file zip (khong nen, giu thu tu tu nhien)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for fn in sorted(os.listdir(frames_dir)):
             if fn.lower().endswith(".pcd"):
-                z.write(os.path.join(frames_dir, fn), fn)
+                z.write(os.path.join(frames_dir, fn), prefix + fn)
     return buf.getvalue()
 
 

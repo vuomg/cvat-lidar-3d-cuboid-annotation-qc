@@ -15,7 +15,7 @@
 
   // Chu thich ngan cho tung loai co (hien khi re chuot vao nhan loc va ten loi)
   const ISSUE_HELP = {
-    LOW_LIDAR_PTS: 'Box chứa quá ít điểm LiDAR so với vật cùng loại ở khoảng cách đó: box lệch, thừa hoặc vật không tồn tại.',
+    LOW_LIDAR_PTS: 'Box chứa quá ít điểm LiDAR so với vật cùng loại ở khoảng cách đó: box lệch, thừa hoặc vật không tồn tại. Xóa box nếu không có vật.',
     BAD_SIZE: 'Kích thước ngoài khoảng của class (bảng 4.3 trong guideline).',
     OVERLAP: 'Hai box chồng lên nhau nhiều bất thường.',
     HEADING_REVERSED: 'Hướng box ngược với hướng xe đang chạy (cần ego pose).',
@@ -50,15 +50,6 @@
     const r = state.last && state.last.result;
     if (!r) return;
     const flat = flatItems(L.filterItems(r.items, state.filter));
-    if (!flat.length) return;
-    const at = flat.findIndex((it) => it.token === state.active);
-    go(flat[at < 0 ? (dir > 0 ? 0 : flat.length - 1) : (at + dir + flat.length) % flat.length]);
-  }
-
-  function step(dir) {
-    const r = state.last && state.last.result;
-    if (!r) return;
-    const flat = L.groupByFrame(L.filterItems(r.items, state.filter), state.uiIds).flatMap((g) => g.items);
     if (!flat.length) return;
     const at = flat.findIndex((it) => it.token === state.active);
     go(flat[at < 0 ? (dir > 0 ? 0 : flat.length - 1) : (at + dir + flat.length) % flat.length]);
@@ -149,7 +140,7 @@
   const CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
-    .panel { --bg:#171a21; --bg2:#1e222b; --bg3:#272c38; --line:#2c3240; --tx:#e8eaf0; --mut:#8e97a8;
+    .panel { --bg:#171a21; --bg2:#1e222b; --bg3:#272c38; --line:#2c3240; --tx:#e8eaf0; --mut:#a6afc0;
              --err:#ff6b6b; --warn:#ffb454; --ok:#4cc38a; --acc:#5aa9ff; }
     .fab { position: fixed; right: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 14px; border: 0;
            background: linear-gradient(135deg,#2fa36b,#1f7a52); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .5px;
@@ -158,16 +149,16 @@
     .fab .n { position: absolute; top: -6px; right: -6px; background: #ff6b6b; border-radius: 10px; font-size: 10.5px;
               padding: 1px 6px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
     .panel.tall { height: min(84vh, 780px); }
-    .panel { position: fixed; right: 16px; bottom: 70px; width: 420px; max-height: 78vh; zoom: 0.88; display: flex; flex-direction: column;
+    .panel { position: fixed; right: 16px; bottom: 84px; width: 420px; max-height: 78vh; zoom: 0.88; display: flex; flex-direction: column;
              background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 12px; z-index: 2147483000;
              box-shadow: 0 12px 36px rgba(0,0,0,.55); font-size: 13px; overflow: hidden; }
     .hd { cursor: move; user-select: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; background: var(--bg2); border-bottom: 1px solid var(--line); }
     .hd .ttl { font-weight: 700; font-size: 14px; }
     .hd .job { background: var(--bg3); color: var(--mut); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; }
-    .hd .x { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; background: none; border: 0; color: var(--mut); font-size: 17px; cursor: pointer; }
+    .hd .x { margin-left: auto; padding: 0 6px; height: 26px; border-radius: 6px; background: none; border: 0; color: var(--mut); font-size: 12px; cursor: pointer; }
     .hd .x:hover { background: var(--bg3); color: var(--tx); }
     .acts { display: flex; gap: 6px; padding: 8px 12px 6px; }
-    button.b { font-size: 12.5px; border-radius: 7px; padding: 5px 10px; cursor: pointer; border: 1px solid var(--line);
+    button.b { white-space: nowrap; font-size: 12.5px; border-radius: 7px; padding: 5px 10px; cursor: pointer; border: 1px solid var(--line);
                background: var(--bg3); color: var(--tx); transition: border-color .12s, background .12s; }
     button.b:hover:not([disabled]) { border-color: var(--acc); }
     button.b[disabled] { opacity: .45; cursor: default; }
@@ -184,12 +175,6 @@
             border-radius: 8px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
     .hint span { flex: 1; }
     .warnbox { margin: 0 14px 8px; padding: 6px 10px; background: #33290f; color: #ffd27a; border-radius: 8px; font-size: 12px; }
-    .cards { display: flex; gap: 6px; padding: 0 12px 6px; }
-    .card { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; cursor: pointer; color: var(--tx); }
-    .card .v { font-size: 14px; font-weight: 800; }
-    .card .k { font-size: 11.5px; color: var(--mut); }
-    .card.e .v { color: var(--err); } .card.w .v { color: var(--warn); }
-    .card.on { border-color: var(--acc); background: var(--bg3); }
     .chips { padding: 0 14px 8px; display: flex; gap: 6px; flex-wrap: wrap; }
     .chip { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; color: var(--mut); }
     .chip b { color: var(--tx); margin-left: 3px; }
@@ -201,7 +186,7 @@
           background: var(--bg); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 700; color: var(--mut);
           text-transform: uppercase; letter-spacing: .4px; }
     .fh:hover { color: var(--tx); } .fh .c { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; }
-    .it { display: flex; gap: 10px; margin: 6px 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg2);
+    .it { display: flex; gap: 8px; margin: 3px 8px; padding: 4px 6px; border-radius: 8px; background: var(--bg2);
           border: 1px solid var(--line); border-left: 4px solid var(--mut); cursor: pointer; }
     .it:hover { background: #222733; } .it.act { border-color: var(--acc); background: #232b3b; }
     .it.ERROR { border-left-color: var(--err); } .it.WARNING { border-left-color: var(--warn); }
@@ -209,16 +194,15 @@
     .cid { align-self: flex-start; flex: none; min-width: 38px; text-align: center; border-radius: 6px; padding: 2px 6px;
            font-size: 12px; font-weight: 700; background: #2b3955; color: #cfe4ff; }
     .cid.na { background: var(--bg3); color: var(--mut); font-weight: 400; }
-    .t { font-weight: 650; font-size: 13px; } .m { color: var(--mut); font-size: 11.5px; margin-top: 1px; }
-    .note { color: #b4bbc9; font-size: 12px; margin-top: 3px; word-break: break-word; }
-    .fix { margin-top: 5px; color: var(--ok); font-size: 12px; }
+    .t { font-weight: 650; font-size: 12.5px; line-height: 22px; } .m { color: var(--mut); font-size: 11.5px; margin-top: 1px; }
+    .note { color: #d5dae5; font-size: 12px; line-height: 18px; padding: 2px 0; word-break: break-word; }
+    .fix { margin-top: 2px; color: var(--ok); font-size: 12px; }
     .auto.man { background: #3a3320; color: var(--warn); }
-    .auto { background: #1b3b2b; border-radius: 8px; padding: 0 6px; margin-left: 5px; font-size: 11px; }
+    .nrow .auto { flex: none; background: transparent; border: 1px solid #3f8f68; color: #a8f0cc; line-height: 16px; margin: 2px 8px 0 0; }
+    .auto { background: #1b3b2b; color: #a8f0cc; border-radius: 8px; padding: 0 6px; margin-left: 5px; font-size: 11px; }
     .empty { padding: 26px 20px; color: var(--mut); text-align: center; line-height: 1.6; }
-    .empty .big { font-size: 26px; display: block; margin-bottom: 4px; }
-    .foot { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
-    .foot .tx { flex: 1; font-size: 12px; color: var(--mut); line-height: 1.35; }
-    .foot .tx b { color: var(--tx); }
+        .foot { padding: 7px 18px 7px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
+    .foot .tx { flex: 1; min-width: 0; font-size: 12px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rules { overflow: auto; flex: 1; padding: 4px 14px 12px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
     .framebox { margin: 4px 0 8px; } .framebox .fld { grid-template-columns: 1fr 150px; } .framebox .fld input[type=number] { width: 150px; }
     .framebox .fld select { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; max-width: 150px; }
@@ -238,38 +222,46 @@
     .fld.chg span:first-child { color: var(--warn); }
     .acts2 { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; position: sticky; bottom: -12px; padding: 8px 0 10px; background: var(--bg); border-top: 1px solid var(--line); }
     .strip { display: flex; align-items: center; gap: 8px; padding: 0 12px 5px; font-size: 11.5px; color: var(--mut); }
-    .strip .sm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .strip > span.sm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lnk { background: none; border: 0; color: var(--warn); cursor: pointer; font-size: 11.5px; padding: 2px 4px; }
     .warnpop { margin: 0 14px 8px; padding: 8px 10px; background: #2a2412; border: 1px solid #4a3d16; border-radius: 8px; color: #ffd27a; font-size: 11.5px; line-height: 1.5; max-height: 120px; overflow: auto; }
-    .tools { display: flex; gap: 5px; align-items: center; padding: 0 12px 6px; }
-    .tools .cnt { color: var(--mut); font-size: 11px; min-width: 34px; text-align: center; }
-    .tools select { flex: 1; min-width: 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+    .tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 12px 6px; }
+    .tools .cnt { color: var(--tx); font-size: 11.5px; min-width: 70px; text-align: center; }
+    .nav { display: inline-flex; align-items: center; gap: 4px; }
+    .tools .seg { margin-left: auto; }
+    .tools select { flex: 1 1 40%; min-width: 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 12px; }
     .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .segb { background: var(--bg2); color: var(--mut); border: 0; padding: 5px 9px; font-size: 12px; cursor: pointer; }
-    .segb.on { background: var(--bg3); color: var(--tx); }
-    .gh { display: flex; align-items: center; gap: 8px; padding: 7px 14px; cursor: pointer; background: var(--bg2); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
+    .segb:hover { color: var(--tx); }
+    .segb.on { background: #2b3955; color: #fff; }
+    button:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+    .gh { display: flex; align-items: center; gap: 8px; padding: 5px 14px; cursor: pointer; background: var(--bg2); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
     .gh:hover { background: #222733; }
     .gh .chev { color: var(--mut); width: 10px; }
-    .gh .gl { font-weight: 650; }
-    .gh .cc { margin-left: auto; display: flex; gap: 8px; font-size: 11.5px; }
+    .gh .gl { font-weight: 650; flex: none; max-width: 45%; padding-right: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cid, .fr, .gh .cc b { white-space: nowrap; }
+    .gh .gi { flex: 1; min-width: 0; color: var(--mut); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gh .cc { margin-left: auto; flex: none; display: flex; gap: 8px; font-size: 11.5px; }
     .gh .cc b.e { color: var(--err); } .gh .cc b.w { color: var(--warn); }
     .fr { align-self: flex-start; flex: none; min-width: 40px; text-align: center; border-radius: 6px; padding: 1px 5px; font-size: 11.5px; font-weight: 700; background: #2b3955; color: #cfe4ff; }
     .t .sub { color: var(--mut); font-weight: 400; font-size: 11.5px; }
     .note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .fix { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .fix { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     .status { display: flex; align-items: center; }
     .nrow { display: flex; align-items: flex-start; gap: 6px; }
     .nrow .note { flex: 1; min-width: 0; }
-    .vbs { flex: none; display: inline-flex; gap: 3px; margin-top: 2px; }
-    .vb { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--mut); font-size: 12px; cursor: pointer; padding: 0; line-height: 1; }
-    .vb:hover { border-color: var(--acc); }
-    .vb.ok.on { background: #1b3b2b; border-color: var(--ok); color: var(--ok); }
-    .vb.fp.on { background: #3d2226; border-color: var(--err); color: var(--err); }
+    .vbs { flex: none; display: inline-flex; gap: 3px; }
+    .vb { min-width: 34px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--mut); font-size: 12px; cursor: pointer; padding: 0; line-height: 1; }
+    .vb:hover { border-color: var(--acc); color: var(--tx); opacity: 1; }
+    .vbs.set .vb:not(.on) { opacity: .45; }
+    .vbs.set .vb:not(.on):hover { opacity: 1; }
+    .vb.ok.on { background: var(--ok); border-color: var(--ok); color: #06210f; font-weight: 700; }
+    .vb.fp.on { background: var(--err); border-color: var(--err); color: #2b0708; font-weight: 700; }
     .review { padding: 2px 14px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
     .review .rv { margin-top: 4px; } .review .rl { padding: 2px 0; color: #b4bbc9; }
     button.b.ghost.on { border-color: var(--acc); color: var(--acc); background: #1c2a3f; }
-    .prev { margin: 0 12px 6px; padding: 6px 9px; background: #1c2a3f; border: 1px solid #2f4a73; border-radius: 8px; font-size: 12px; line-height: 1.45; }
-    .prev .m { margin: 3px 0 6px; }
+    .prev { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 4px 9px; background: #1c2a3f; border: 1px solid #2f4a73; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+    .prev span { flex: 1; }
     .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 3;
           background: linear-gradient(135deg, transparent 52%, #5b6579 52%, #5b6579 60%, transparent 60%, transparent 72%, #5b6579 72%, #5b6579 80%, transparent 80%); }
     .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
@@ -293,10 +285,10 @@
 
   // Ten de doc cua tung loai co
   const ISSUE_NAME = {
-    LOW_LIDAR_PTS: 'Ít điểm LiDAR', BAD_SIZE: 'Kích thước bất thường', OVERLAP: 'Hai box chồng nhau',
-    HEADING_REVERSED: 'Hướng bị ngược', BOX_OFFSET: 'Box lệch khỏi điểm', TRACK_SIZE_DRIFT: 'Kích thước đổi trong track',
-    YAW_JUMP: 'Hướng nhảy đột ngột', IMPLAUSIBLE_MOTION: 'Chuyển động vô lý', LONG_OCCLUSION: 'Che quá lâu',
-    OUT_OF_SCOPE: 'Ngoài phạm vi gán nhãn', BOX_GROUND: 'Đáy box không chạm đất',
+    LOW_LIDAR_PTS: 'Ít điểm LiDAR', BAD_SIZE: 'Sai kích thước', OVERLAP: 'Chồng box',
+    HEADING_REVERSED: 'Ngược hướng', BOX_OFFSET: 'Box lệch điểm', TRACK_SIZE_DRIFT: 'Đổi kích thước',
+    YAW_JUMP: 'Nhảy hướng', IMPLAUSIBLE_MOTION: 'Chuyển động vô lý', LONG_OCCLUSION: 'Che quá lâu',
+    OUT_OF_SCOPE: 'Ngoài phạm vi', BOX_GROUND: 'Đáy lệch đất',
   };
   const nameOf = (i) => ISSUE_NAME[i] || i;
 
@@ -357,6 +349,18 @@
     try {
       await navigator.clipboard.writeText(csv);
       setMsg(`Đã sao chép CSV (${csv.trim().split(NL).length - 1} dòng). Dán vào file .csv hoặc gửi cho nhóm.`);
+    } catch (e) {
+      setMsg('', 'Trình duyệt không cho sao chép tự động. Cho phép clipboard cho trang này rồi thử lại.');
+    }
+  }
+
+  async function copyJson() {
+    const r = state.last && state.last.result;
+    if (!r) return;
+    const js = L.verdictJson(state.job.jobId, r.items, state.verdicts, state.uiIds);
+    try {
+      await navigator.clipboard.writeText(js);
+      setMsg(`Đã sao chép JSON (${JSON.parse(js).flags.length} cờ, kèm mức lệch). Dán vào file .json.`);
     } catch (e) {
       setMsg('', 'Trình duyệt không cho sao chép tự động. Cho phép clipboard cho trang này rồi thử lại.');
     }
@@ -667,7 +671,7 @@
     if (!host) return;
     host.style.display = state.job ? '' : 'none';
     const r = state.last && state.last.result;
-    put(els.fab, 'QC', r && r.summary.flagged ? h('span', { class: 'n' }, r.summary.flagged) : null);
+    put(els.fab, 'QC', !state.open && r && r.summary.flagged ? h('span', { class: 'n' }, r.summary.flagged) : null);
     els.panel.style.display = state.open ? '' : 'none';
     if (!state.open) return;
 
@@ -681,10 +685,10 @@
                               onmousedown: (e) => { if (!e.target.closest('button')) startDrag(e, 'move'); }, ondblclick: resetLayout },
       h('span', { class: 'ttl' }, 'Cuboid QC'),
       state.job ? h('span', { class: 'job' }, `job ${state.job.jobId}`) : null,
-      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: flipSide, title: 'Chuyển panel sang bên trái / phải màn hình' }, '⇆'),
+      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: flipSide, title: 'Chuyển panel sang bên trái / phải màn hình' }, 'Đổi bên'),
       h('button', { class: 'b sm ghost', onclick: toggleRules,
-                    title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? '← Kết quả' : 'Luật đang áp dụng'),
-      h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, '×'));
+                    title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? 'Kết quả' : 'Luật'),
+      h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, 'Đóng'));
     if (state.showRules) { els.panel.className = 'panel tall'; applyLayout(); put(els.panel, header, rulesView(), els.rz); return; }
 
     const policyText = state.policy === 'all' ?
@@ -694,13 +698,12 @@
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) },
         state.busy ? h('span', { class: 'spin' }) : null, state.busy ? 'Đang chạy...' : (r ? 'Chạy lại QC' : 'Chạy QC')),
-      h('button', { class: 'b ghost' + (preview ? ' on' : ''), disabled: state.busy, onclick: () => run(true),
+      h('button', { class: 'b sm ghost' + (preview ? ' on' : ''), disabled: state.busy, onclick: () => run(true),
                     title: 'Chạy QC rồi tính xem những box nào sửa được tự động. CHỈ XEM, chưa ghi gì vào CVAT. ' + policyText },
-        preview ? 'Đang xem trước ✓' : 'Xem trước tự sửa'));
-    const previewBox = preview ? h('div', { class: 'prev' },
-      h('div', {}, h('b', {}, `Xem trước tự sửa: sẽ sửa ${r.stats.applied} box`), ` · giữ ${r.stats.skipped} gợi ý cho bạn quyết định.`),
-      h('div', { class: 'm' }, 'Chưa ghi gì vào CVAT. Mục nào có nhãn "tự sửa" sẽ được sửa khi bấm "Ghi thay đổi" ở cuối panel. ' + policyText),
-      h('button', { class: 'b sm', onclick: () => run(false) }, 'Thoát xem trước')) : null;
+        preview ? 'Đang xem' : 'Xem tự sửa'));
+    const previewBox = preview ? h('div', { class: 'prev', title: 'Mục có nhãn "tự sửa" sẽ được sửa khi bấm "Ghi thay đổi". ' + policyText },
+      h('span', {}, r.can_write ? 'Chưa ghi vào CVAT' : `${L.footText(r, true)}, chưa ghi`),
+      h('button', { class: 'b sm', onclick: () => run(false) }, 'Thoát')) : null;
 
     const status = [];
     if (state.msg && !r) status.push(h('div', { class: 'status' }, state.busy ? h('span', { class: 'spin' }) : null, state.msg));
@@ -711,57 +714,62 @@
         h('button', { class: 'b sm', onclick: () => sendBg({ type: 'qc-open-options' }).catch(() => {}) }, 'Mở Tùy chọn')));
     }
 
-    // ---- dong tom tat: so cuboid, bo luat, so luu y (gap lai de khong chiem cho cua danh sach loi)
+    // ---- dong tom tat: so box, bo luat, so luu y, xuat ket qua duyet
     const warns = r ? r.warnings : [];
     const stale = !!(r && r.rules_id && state.rules && state.rules.rules_id !== r.rules_id);
+    const sum = r && r.items.length ? L.verdictSummary(r.items, state.verdicts) : null;
+    const msgTip = state.msg.startsWith('Đã chọn') ? state.msg + '. Camera chưa căn giữa thì nhấp đúp vào box trong CVAT.' : state.msg;
     const strip = r ? h('div', { class: 'strip' },
-      h('span', { class: 'sm', title: state.msg || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
+      h('span', { class: 'sm', title: msgTip || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
                                        (state.last.restoredAt ? '. Kết quả lưu từ lần trước, bấm "Chạy lại QC" để cập nhật.' : '') },
         state.busy ? h('span', { class: 'spin' }) : null,
-        state.msg || `${r.summary.cuboids} cuboid · ${presetName(r.preset)}${r.rules_modified ? '*' : ''}${state.last.restoredAt ? ' · kết quả cũ' : ''}`),
+        state.msg || `${r.summary.cuboids} box, ${presetName(r.preset)}${r.rules_modified ? '*' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
       warns.length ? h('button', { class: 'lnk', onclick: () => { state.showWarn = !state.showWarn; render(); } },
-        `⚠ ${warns.length} lưu ý ${state.showWarn ? '▴' : '▾'}`) : null) : null;
+        `${warns.length} lưu ý`) : null,
+      sum && sum.total ? h('button', { class: 'b sm ghost' + (state.showReview ? ' on' : ''),
+        title: `Đúng ${sum.yes}, sai ${sum.no}. Mở để xem tỷ lệ và sao chép CSV, JSON`,
+        onclick: () => { state.showReview = !state.showReview; render(); } },
+        sum.reviewed ? `Duyệt ${sum.reviewed}/${sum.total} \u2022 Xuất` : 'Xuất') : null) : null;
     const warnPop = r && state.showWarn && warns.length ? h('div', { class: 'warnpop' }, warns.map((w) => h('div', {}, '• ' + w))) : null;
-    const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi sau lần chạy này.'),
+    const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi.'),
       h('button', { class: 'b sm', onclick: () => run(state.lastApply) }, 'Chạy lại')) : null;
-
-    // ---- the loc nhanh theo muc do
-    const setSev = (s) => { state.filter.severity = state.filter.severity === s ? '' : s; render(); };
-    const card = (cls, v, k, sev) => h('button', { class: 'card ' + cls + (state.filter.severity === sev ? ' on' : ''), onclick: () => setSev(sev) },
-      h('span', { class: 'v' }, v), h('span', { class: 'k' }, k));
-    const cards = r ? h('div', { class: 'cards' },
-      card('', r.summary.flagged, 'Tất cả', ''), card('e', bySev.ERROR || 0, 'Lỗi', 'ERROR'), card('w', bySev.WARNING || 0, 'Cảnh báo', 'WARNING')) : null;
 
     // ---- thanh cong cu: loc loai loi, kieu nhom, dieu huong
     const counts = issueCounts();
     const issueSel = r && issues.length ? h('select', { title: 'Lọc theo loại lỗi',
       onchange: (e) => { state.filter.issue = e.target.value; render(); } },
-      h('option', { value: '' }, `Mọi loại (${r.summary.flagged})`),
+      h('option', { value: '' }, 'Mọi loại'),
       issues.map((i) => h('option', { value: i, selected: state.filter.issue === i }, `${nameOf(i)} (${counts[i]})`))) : null;
+    const sevSel = r && r.items.length ? h('select', { title: 'Lọc theo mức độ',
+      onchange: (e) => { state.filter.severity = e.target.value; render(); } },
+      h('option', { value: '' }, 'Mọi mức'),
+      h('option', { value: 'ERROR', selected: state.filter.severity === 'ERROR' }, `Lỗi (${bySev.ERROR || 0})`),
+      h('option', { value: 'WARNING', selected: state.filter.severity === 'WARNING' }, `Cảnh báo (${bySev.WARNING || 0})`)) : null;
     const seg = (mode, text, tip) => h('button', { class: 'segb' + (state.groupBy === mode ? ' on' : ''), title: tip,
       onclick: () => { state.groupBy = mode; render(); } }, text);
+    const at = r && state.active ? activeIndex(items) : -1;
     const tools = r && r.items.length ? h('div', { class: 'tools' },
-      h('button', { class: 'b sm', title: 'Mục trước', onclick: () => step(-1) }, '◀'),
-      h('button', { class: 'b sm', title: 'Mục sau', onclick: () => step(1) }, '▶'),
-      h('span', { class: 'cnt' }, state.active ? `${activeIndex(items) + 1}/${items.length}` : `${items.length}`), issueSel,
-      h('span', { class: 'seg' }, seg('object', 'Đối tượng', 'Gom theo đối tượng (nên dùng: sửa từng đối tượng một)'), seg('frame', 'Frame', 'Gom theo frame'))) : null;
+      h('span', { class: 'nav' },
+        h('button', { class: 'b sm', title: 'Mục trước', onclick: () => step(-1) }, 'Trước'),
+        h('span', { class: 'cnt' }, at < 0 ? `${items.length} mục` : `Mục ${at + 1}/${items.length}`),
+        h('button', { class: 'b sm', title: 'Mục sau', onclick: () => step(1) }, 'Sau')),
+      h('span', { class: 'seg' }, seg('object', 'Đối tượng', 'Gom theo đối tượng (nên dùng: sửa từng đối tượng một)'), seg('frame', 'Frame', 'Gom theo frame')),
+      sevSel, issueSel) : null;
 
     // ---- tong ket duyet co (do chinh xac thuc te theo loai co, khoang tin cay Wilson 95%)
-    const sum = r && r.items.length ? L.verdictSummary(r.items, state.verdicts) : null;
     const pct = (x) => Math.round(x * 100) + '%';
-    const review = sum && sum.total ? h('div', { class: 'review' },
-      h('button', { class: 'lnk', onclick: () => { state.showReview = !state.showReview; render(); } },
-        `Đã duyệt ${sum.reviewed}/${sum.total} · đúng ${sum.yes} · nhầm ${sum.no} ${state.showReview ? '▴' : '▾'}`),
-      state.showReview ? h('div', { class: 'rv' },
+    const review = sum && sum.total && state.showReview ? h('div', { class: 'review' },
+      h('div', { class: 'rv' },
         sum.issues.map((e) => h('div', { class: 'rl' }, h('b', {}, nameOf(e.issue)), e.n ?
-          ` · đúng ${e.yes}/${e.n} = ${pct(e.p)} (95%: ${pct(e.ci[0])}–${pct(e.ci[1])})` + (e.total > e.n ? ` · còn ${e.total - e.n} chưa duyệt` : '') :
-          ` · chưa duyệt (${e.total} cờ)`)),
-        h('div', { class: 'm', style: 'margin:4px 0' }, 'Chỉ tính các cờ đã duyệt. Mẫu nhỏ thì khoảng tin cậy rộng.'),
+          `: đúng ${e.yes}/${e.n} = ${pct(e.p)} (95%: ${pct(e.ci[0])} đến ${pct(e.ci[1])})` + (e.total > e.n ? `, còn ${e.total - e.n}` : '') :
+          `: chưa duyệt (${e.total} cờ)`)),
+        h('div', { class: 'm', style: 'margin:4px 0', title: 'Mẫu nhỏ thì khoảng tin cậy rộng' }, 'Chỉ tính cờ đã duyệt'),
         h('div', { class: 'acts2', style: 'position:static;border:0;padding:4px 0 0' },
           h('button', { class: 'b sm', onclick: copyCsv }, 'Sao chép CSV'),
+          h('button', { class: 'b sm', onclick: copyJson }, 'Sao chép JSON'),
           state.confirmClear ?
             h('button', { class: 'b sm warn', onclick: () => { state.verdicts = {}; state.confirmClear = false; saveVerdicts(); render(); } }, 'Chắc chắn xóa?') :
-            h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa kết quả duyệt'))) : null) : null;
+            h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa duyệt')))) : null;
 
     // ---- danh sach
     ensureUiIds();
@@ -770,59 +778,72 @@
       groups.slice(0, groups.length <= 3 ? groups.length : 1).forEach((g) => state.expanded.add(g.key));
       state.autoExpand = false;
     }
-    const itemRow = (it, showObject) => {
+    const itemRow = (it, showObject, hideTitle) => {
       const cid = L.uiIdOf(state.uiIds, it);
+      // goi y sua chi can mot dong rieng khi co ghi chu khong tu noi duoc viec phai lam; con lai chi gan nhan "tu sua"
+      const explain = !!it.fix && !it.notes.every((n) => L.actionOf(n, state.uiIds));
+      const autoTag = it.fix && it.fix.auto ? h('span', { class: 'auto', title: it.fix.text + NL + 'Sẽ được tự sửa khi bấm Ghi thay đổi (theo chính sách)' }, 'tự sửa') : null;
       return h('div', { class: 'it ' + it.severity + (state.active === it.token ? ' act' : ''), onclick: () => go(it),
                         title: 'Bấm: nhảy tới frame và chọn đối tượng này trong danh sách bên phải của CVAT' },
-        h('span', { class: 'fr' }, showObject ? (cid === null ? '?' : '#' + cid) : 'F' + it.frame),
+        h('span', { class: 'fr' }, showObject ? (cid === null ? '#?' : '#' + cid) : 'Frame ' + it.frame),
         h('div', { class: 'grow' },
-          h('div', { class: 't', title: it.issues.map((i) => i + ': ' + helpOf(i)).join(NL) },
-            it.issues.map(nameOf).join(' · '), h('span', { class: 'sub' }, showObject ? ` · ${it.label} · F${it.frame}` : ` · ${it.label}`)),
-          it.notes.map((n) => {                                                       // moi co co ly do rieng va phan quyet rieng
+          hideTitle ? null : h('div', { class: 't', title: it.issues.map(helpOf).join(NL) },
+            it.issues.map(nameOf).join(', '), h('span', { class: 'sub' }, showObject ? ` (${it.label})` : '')),
+          it.notes.map((n, i) => {                                                    // moi co co ly do rieng va phan quyet rieng
             const issue = L.noteIssue(n);
             const key = issue ? L.verdictKey(it.token, issue) : null;
             const cur = key ? state.verdicts[key] : null;
-            const vb = (kind, text, tip) => h('button', { class: 'vb ' + kind + (cur === kind ? ' on' : ''), title: tip,
+            const vb = (kind, text, tip) => h('button', { class: 'vb ' + kind + (cur === kind ? ' on' : ''),
+              title: cur === kind ? 'Bấm lại để bỏ chọn' : tip, 'aria-pressed': String(cur === kind),
               onclick: (e) => { e.stopPropagation(); setVerdict(key, cur === kind ? null : kind); } }, text);
-            return h('div', { class: 'nrow' }, h('div', { class: 'note', title: n }, n),
-              key ? h('span', { class: 'vbs' }, vb('ok', '✓', 'Cờ đúng (lỗi thật)'), vb('fp', '✗', 'Báo nhầm')) : null);
+            return h('div', { class: 'nrow' },
+              h('div', { class: 'note', title: (issue ? helpOf(issue) + NL : '') + n }, L.actionOf(n, state.uiIds) || n),
+              i === 0 && !explain ? autoTag : null,
+              key ? h('span', { class: 'vbs' + (cur ? ' set' : '') }, vb('ok', 'Đúng', 'Cờ đúng (lỗi thật)'), vb('fp', 'Sai', 'Báo nhầm')) : null);
           }),
-          it.fix ? h('div', { class: 'fix', title: it.fix.text }, '→ ' + it.fix.text, h('span', { class: 'auto' + (it.fix.auto ? '' : ' man'), title: it.fix.auto ? 'Sẽ được tự sửa khi bấm Ghi thay đổi (theo chính sách)' : 'Tool không tự áp dụng gợi ý này: bạn tự sửa hoặc xóa trong CVAT' },
-            it.fix.auto ? 'tự sửa' : 'bạn quyết')) : null));
+          explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text,
+            autoTag || h('span', { class: 'auto man', title: 'Tool không tự áp dụng gợi ý này: bạn tự sửa hoặc xóa trong CVAT' }, 'bạn quyết')) : null));
     };
-    const groupHead = (g) => {
+    const groupHead = (g, common) => {
       const open = state.expanded.has(g.key);
       return h('div', { class: 'gh', onclick: () => { if (open) state.expanded.delete(g.key); else state.expanded.add(g.key); render(); },
                         title: open ? 'Thu gọn' : 'Mở rộng' },
         h('span', { class: 'chev' }, open ? '▾' : '▸'),
-        h('span', { class: 'cid' + (g.cid === null ? ' na' : '') }, g.cid === null ? '?' : '#' + g.cid),
+        h('span', { class: 'cid' + (g.cid === null ? ' na' : ''), title: g.cid === null ? 'Chưa rõ ID trong CVAT' : 'Đối tượng ' + g.cid },
+          g.cid === null ? '#?' : '#' + g.cid),
         h('span', { class: 'gl' }, g.label),
+        h('span', { class: 'gi', title: common ? common.map(helpOf).join(NL) : null }, common ? common.map(nameOf).join(', ') : ''),
         h('span', { class: 'cc' }, g.errors ? h('b', { class: 'e' }, g.errors + ' lỗi') : null, g.warnings ? h('b', { class: 'w' }, g.warnings + ' cảnh báo') : null));
     };
     const frameHead = (g) => h('div', { class: 'fh', title: 'Nhảy tới frame này', onclick: () => jumpToFrame(g.frame) },
       `Frame ${g.frame}`, h('span', { class: 'c' }, `${g.items.length} mục`));
+    const objectBlock = (g) => {
+      const common = L.commonIssues(g.items);            // cung loai loi: ghi mot lan o dau nhom
+      return [groupHead(g, common), state.expanded.has(g.key) ? g.items.map((it) => itemRow(it, false, !!common)) : null];
+    };
     const list = h('div', { class: 'list' },
-      !r ? h('div', { class: 'empty' }, h('span', { class: 'big' }, '🔍'),
-        'Bấm ', h('b', {}, 'Chạy QC'), ' để kiểm tra job này.', h('br'), 'Chỉ đọc: chưa ghi gì vào CVAT.') :
-      !items.length ? h('div', { class: 'empty' }, h('span', { class: 'big' }, r.items.length ? '🔎' : '✅'),
-        r.items.length ? 'Không có mục nào khớp bộ lọc.' : 'Không phát hiện lỗi nào.') :
+      !r ? h('div', { class: 'empty' }, 'Chưa có kết quả.', h('br'), 'Chạy QC chỉ đọc, không ghi vào CVAT.') :
+      !items.length ? h('div', { class: 'empty' }, r.items.length ? 'Không có mục khớp bộ lọc.' : 'Không phát hiện lỗi.') :
       state.groupBy === 'frame' ?
-        groups.map((g) => [frameHead(g), ...g.items.map((it) => itemRow(it, true))]) :
-        groups.map((g) => [groupHead(g), state.expanded.has(g.key) ? g.items.map((it) => itemRow(it, false)) : null]));
+        groups.map((g) => [frameHead(g), ...g.items.map((it) => itemRow(it, true, false))]) :
+        groups.map(objectBlock));
 
     // ---- chan panel: chi hien nut Ghi khi ghi duoc; khong thi noi ro ly do (khong hien so "se ghi" gay hieu nham)
     const foot = r ? (r.can_write ?
       h('div', { class: 'foot' },
-        h('div', { class: 'tx' }, state.lastApply ?
-          h('span', {}, h('b', {}, `Sẽ sửa ${r.stats.applied} box`), ` · giữ ${r.stats.skipped} gợi ý cho người quyết định`) :
-          h('span', {}, h('b', {}, `${r.summary.flagged} cờ`), ` + ${r.stats.suggestions} cuboid gợi ý sẽ ghi vào job`)),
+        h('div', { class: 'tx', title: state.lastApply ? `Tự sửa ${r.stats.applied} box, giữ ${r.stats.skipped} gợi ý cho bạn quyết định` :
+          `${r.summary.flagged} mục cần xem. ${r.stats.suggestions} box gợi ý (QC_SUGGESTION) sẽ được thêm khi ghi.` },
+          L.footText(r, state.lastApply)),
         h('button', { class: 'b write', disabled: !canWrite, onclick: write }, state.lastApply ? 'Ghi thay đổi' : 'Ghi vào job')) :
-      h('div', { class: 'foot' }, h('div', { class: 'tx' },
-        'Chỉ xem, chưa ghi được vào job (thiếu label/thuộc tính, xem ⚠ lưu ý). Cờ chỉ mang tính tham khảo.'))) : null;
+      h('div', { class: 'foot' }, h('div', { class: 'tx', title: 'Chưa ghi được vào job, xem mục lưu ý. Cờ chỉ mang tính tham khảo.' },
+        'Chỉ xem: thiếu label hoặc thuộc tính'))) : null;
 
     els.panel.className = 'panel' + (r || state.showRules ? ' tall' : '');
     applyLayout();
-    put(els.panel, header, acts, previewBox, ...status, strip, warnPop, staleBox, cards, tools, review, list, foot, els.rz);
+    const oldList = els.panel.querySelector('.list');
+    const scrolled = oldList ? oldList.scrollTop : 0;
+    put(els.panel, header, acts, previewBox, ...status, strip, warnPop, staleBox, tools, review, list, foot, els.rz);
+    list.scrollTop = scrolled;
     if (state.scrollToActive) {                                   // sau khi bam Truoc/Sau: dua muc dang chon vao tam nhin
       state.scrollToActive = false;
       const act = els.panel.querySelector('.it.act');
@@ -958,7 +979,7 @@
     }
     const cid = L.uiIdOf(state.uiIds, item);
     if (cid !== null && await activateInSidebar(cid)) {
-      setMsg(`Đã chọn đối tượng #${cid} (frame ${item.frame}). Camera chưa căn giữa thì nhấp đúp vào box trong CVAT.`);
+      setMsg(`Đã chọn đối tượng ${cid}, frame ${item.frame}`);
     }
   }
 
