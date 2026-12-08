@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  showRules: false, layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
+                  showRules: false, openRules: new Set(), layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -200,23 +200,34 @@
     .empty { padding: 26px 20px; color: var(--mut); text-align: center; line-height: 1.6; }
         .foot { padding: 7px 18px 7px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
     .foot .tx { flex: 1; min-width: 0; font-size: 12px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .rules { overflow: auto; flex: 1; padding: 4px 14px 12px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
-    .framebox { margin: 4px 0 8px; } .framebox .fld { grid-template-columns: 1fr 150px; } .framebox .fld input[type=number] { width: 150px; }
-    .framebox .fld select { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; max-width: 150px; }
-    .presetbox { margin: 8px 0 4px; } .presetbox select { width: 100%; margin: 4px 0; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
-    .presetbox .d { color: #b4bbc9; font-size: 12px; }
-    .ridrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; font-size: 12.5px; }
-    .ridrow b { font-family: ui-monospace, Consolas, monospace; color: var(--acc); }
-    .rule .n.tg { display: flex; align-items: center; gap: 7px; cursor: pointer; }
-    .rule input[type=checkbox] { accent-color: #4cc38a; width: 15px; height: 15px; margin: 0; }
-    .flds { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
-    .fld { display: grid; grid-template-columns: 1fr 86px; gap: 2px 8px; align-items: center; font-size: 12px; color: #b4bbc9; }
-    .fld:has(input[type=checkbox]) { display: flex; gap: 7px; }
-    .fld input[type=number] { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; width: 86px; }
-    .fld input[type=number]:focus { outline: none; border-color: var(--acc); }
+    .rules { overflow: auto; flex: 1; padding: 6px 10px 8px; scrollbar-width: thin; scrollbar-color: #3a4152 transparent; }
+    .presetbox select { width: 100%; background: var(--bg2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 12.5px; }
+    .ridrow { padding: 4px 2px 0; font-size: 12px; color: var(--warn); }
+    .sec { margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .sech { display: flex; align-items: center; gap: 7px; width: 100%; background: var(--bg2); border: 0; color: var(--tx); font-size: 12.5px; font-weight: 650; padding: 6px 10px; cursor: pointer; text-align: left; }
+    .sech:hover { background: #222733; } .sech .chev { color: var(--mut); width: 10px; }
+    .secb { padding: 7px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .rule input[type=checkbox], .fld input[type=checkbox] { accent-color: #4cc38a; width: 14px; height: 14px; margin: 0; flex: none; }
+    .rh { display: flex; align-items: center; gap: 7px; }
+    .rh .n { flex: 1; min-width: 0; font-weight: 650; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .more { flex: none; background: none; border: 0; color: var(--mut); cursor: pointer; font-size: 12px; padding: 0 4px; }
+    .more:hover { color: var(--tx); }
+    .rule .d { margin: 2px 0 0 21px; color: var(--mut); font-size: 11.5px; }
+    .need { margin: 2px 0 0 21px; color: var(--warn); font-size: 11.5px; }
+    .flds { margin: 5px 0 1px 21px; display: flex; flex-direction: column; gap: 4px; }
+    .fld { display: grid; grid-template-columns: 1fr 72px; gap: 1px 8px; align-items: center; font-size: 12px; color: #c4cbd9; }
+    .fld.bool { display: flex; gap: 7px; }
+    .fld.wide { grid-template-columns: 1fr 148px; }
+    .fld input[type=number], .fld select { background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font-size: 12px; width: 100%; }
+    .fld input[type=number]:focus, .fld select:focus { outline: none; border-color: var(--acc); }
     .fld input[disabled] { opacity: .5; }
-    .fld i { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--mut); }
+    .fld em { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--warn); text-align: right; }
     .fld.chg span:first-child { color: var(--warn); }
+    .gap { height: 2px; }
+    .rfoot { display: flex; align-items: center; gap: 6px; padding: 6px 18px 6px 12px; border-top: 1px solid var(--line); background: var(--bg2); }
+    .rfoot.dirty { border-top-color: var(--warn); }
+    .rfoot .tx { flex: 1; min-width: 0; font-size: 11.5px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rfoot.dirty .tx { color: var(--warn); } .rfoot .tx.bad { color: var(--err); } .rfoot .tx.good { color: var(--ok); }
     .acts2 { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; position: sticky; bottom: -12px; padding: 8px 0 10px; background: var(--bg); border-top: 1px solid var(--line); }
     .strip { display: flex; align-items: center; gap: 8px; padding: 0 12px 5px; font-size: 11.5px; color: var(--mut); }
     .strip > span.sm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -259,21 +270,13 @@
     button.b.ghost.on { border-color: var(--acc); color: var(--acc); background: #1c2a3f; }
     .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 3;
           background: linear-gradient(135deg, transparent 52%, #5b6579 52%, #5b6579 60%, transparent 60%, transparent 72%, #5b6579 72%, #5b6579 80%, transparent 80%); }
-    .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
-    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
+    .rules h4 { margin: 9px 0 4px; font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
+    .kv { display: grid; grid-template-columns: 108px 1fr; gap: 2px 8px; font-size: 12px; overflow-wrap: anywhere; }
     .kv span:nth-child(odd) { color: var(--mut); }
-    .rule { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
-    .rule.off { opacity: .55; }
-    .rule .n { font-weight: 650; font-size: 12.5px; } .rule .n i { font-style: normal; font-weight: 400; color: var(--mut); font-size: 11px; margin-left: 6px; }
-    .rule .m { overflow-wrap: anywhere; }
-    .rule .d { color: #b4bbc9; font-size: 12px; margin-top: 2px; }
-    .tag { display: inline-block; border-radius: 8px; padding: 0 7px; font-size: 11px; margin-left: 6px; background: #1b3b2b; color: var(--ok); }
-    .tag.src-implied { background: #3a3320; color: var(--warn); }
-    .tag.src-tool { background: #3d2226; color: var(--err); }
-    .tag.off { background: #3a3320; color: var(--warn); }
-    details { font-size: 12px; } details summary { cursor: pointer; color: var(--acc); }
-    table.sz { border-collapse: collapse; margin-top: 6px; width: 100%; font-size: 11.5px; }
-    table.sz td, table.sz th { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+    .rule { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; margin-bottom: 4px; }
+    .rule.off .n { color: var(--mut); }
+    table.sz { border-collapse: collapse; width: 100%; font-size: 11px; }
+    table.sz td, table.sz th { padding: 2px 3px; white-space: nowrap; border-bottom: 1px solid var(--line); text-align: left; }
     table.sz th { color: var(--mut); font-weight: 600; }
     button.b.write { background: var(--acc); border-color: var(--acc); color: #04172e; font-weight: 700; }
   `;
@@ -492,8 +495,6 @@
 
   const fmt = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v).replace(/"/g, '') : String(v));
 
-  const SRC_SHORT = { guideline: 'theo guideline', implied: 'ngưỡng do tool đặt', tool: 'ngoài guideline' };
-
   const presetName = (id) => {
     const p = state.rules && (state.rules.presets || []).find((x) => x.id === id);
     return p ? p.name : (id || 'Tùy chỉnh');
@@ -542,7 +543,6 @@
     if (!state.draft) initDraft();
     const D = state.draft;
     const dirty = draftDirty();
-    const meta = R.profile_meta || {};
     const sizes = Object.entries(R.size_ranges || {});
     const isOff = (id) => D.disabled.includes(id);
     const toggle = (id, on) => {
@@ -550,34 +550,60 @@
       render();
     };
     const setVal = (k, v) => { D.values[k] = v; render(); };
+    // khoi / card dang mo duoc nho trong state vi moi thay doi deu ve lai ca panel
+    const flip = (key) => { if (state.openRules.has(key)) state.openRules.delete(key); else state.openRules.add(key); render(); };
+    const section = (key, title, tip, body) => h('div', { class: 'sec' },
+      h('button', { class: 'sech', title: tip, 'aria-expanded': String(state.openRules.has(key)), onclick: () => flip(key) },
+        h('span', { class: 'chev' }, state.openRules.has(key) ? '▾' : '▸'), title),
+      state.openRules.has(key) ? h('div', { class: 'secb' }, body) : null);
 
     const field = (k) => {
       const sp = R.editable[k];
       const cur = D.values[k];
       const changed = cur !== sp.default;
+      const cls = 'fld' + (changed ? ' chg' : '');
+      const tip = `Mặc định ${sp.default}` + (sp.type === 'bool' ? '' : `, khoảng ${sp.min}–${sp.max}`);
       if (sp.type === 'bool') {
-        return h('label', { class: 'fld' + (changed ? ' chg' : '') },
+        return h('label', { class: cls + ' bool', title: tip },
           h('input', { type: 'checkbox', checked: !!cur, disabled: state.rulesBusy, onchange: (e) => setVal(k, e.target.checked) }),
           h('span', {}, sp.label));
       }
-      return h('label', { class: 'fld' + (changed ? ' chg' : '') },
+      return h('label', { class: cls, title: tip },
         h('span', {}, sp.label),
         h('input', { type: 'number', value: String(cur), step: sp.type === 'int' ? '1' : 'any', min: String(sp.min), max: String(sp.max),
                      disabled: state.rulesBusy || isOff(sp.check),
                      onchange: (e) => { const n = Number(e.target.value); setVal(k, Number.isFinite(n) && e.target.value !== '' ? n : sp.default); } }),
-        h('i', {}, `${sp.min}–${sp.max}` + (changed ? ` · mặc định ${sp.default}` : '')));
+        changed ? h('em', {}, `mặc định ${sp.default}`) : null);
     };
+
+    // ---- khoi 1: bo luat va toa do cam bien
+    const presets = R.presets || [];
+    const cur = presets.find((p) => p.id === R.preset);
+    const pickPreset = (id) => {
+      if (id === R.preset) return;
+      if (R.modified || dirty) { state.pendingPreset = id; render(); } else saveRules({ preset: id });
+    };
+    const presetBox = h('div', { class: 'presetbox' },
+      presets.length ? h('select', { title: (cur ? 'Bộ luật. ' + cur.desc : 'Bộ luật') + NL + 'Mã luật ' + R.rules_id, disabled: state.rulesBusy, onchange: (e) => pickPreset(e.target.value) },
+        R.preset ? null : h('option', { value: '', selected: true }, 'Tùy chỉnh (khởi động bằng --profile/--config)'),
+        presets.map((p) => h('option', { value: p.id, selected: p.id === R.preset }, p.name))) : null,
+      R.modified ? h('div', { class: 'ridrow' }, 'Đã chỉnh so với mặc định') : null,
+      state.pendingPreset ? h('div', { class: 'hint', style: 'margin:6px 0 0' },
+        h('span', {}, `Chuyển sang "${presetName(state.pendingPreset)}" sẽ bỏ chỉnh sửa hiện tại.`),
+        h('button', { class: 'b sm', onclick: () => saveRules({ preset: state.pendingPreset }) }, 'Chuyển'),
+        h('button', { class: 'b sm ghost', onclick: () => { state.pendingPreset = ''; render(); } }, 'Hủy')) : null);
 
     const F = R.frame, DF = D.frame;
     const FRONT_TEXT = { '+x': '+x (x về phía trước)', '-x': '-x (x về phía sau)', '+y': '+y (y về phía trước)', '-y': '-y (y về phía sau)' };
-    const frameBox = F && DF ? h('div', { class: 'framebox' },
-      h('h4', {}, 'Hệ tọa độ cảm biến'),
+    const frameTip = ['Chỉ ảnh hưởng HEADING_REVERSED khi job có ego pose. Kích thước, khoảng cách, yaw nhảy... không phụ thuộc hệ trục.',
+      F && F.note].filter(Boolean).join(NL);
+    const frameBox = F && DF ? section('frame', 'Tọa độ cảm biến', frameTip, [
       h('div', { class: 'kv' },
         F.name ? [h('span', {}, 'Hệ'), h('span', {}, F.name)] : null,
         F.origin ? [h('span', {}, 'Gốc (0,0,0)'), h('span', {}, F.origin)] : null,
         F.axes ? [h('span', {}, 'Trục'), h('span', {}, F.axes)] : null),
-      h('label', { class: 'fld' + (DF.front_axis !== F.defaults.front_axis ? ' chg' : '') },
-        h('span', {}, 'Mũi xe hướng về trục'),
+      h('label', { class: 'fld wide' + (DF.front_axis !== F.defaults.front_axis ? ' chg' : '') },
+        h('span', {}, 'Mũi xe theo trục'),
         h('select', { disabled: state.rulesBusy, onchange: (e) => { DF.front_axis = e.target.value; render(); } },
           F.options.map((o) => h('option', { value: o, selected: DF.front_axis === o }, FRONT_TEXT[o] || o)))),
       h('label', { class: 'fld' + (DF.ground_z !== F.defaults.ground_z ? ' chg' : '') },
@@ -585,71 +611,51 @@
         h('input', { type: 'number', step: 'any', value: String(DF.ground_z), min: String(F.ground_range[0]), max: String(F.ground_range[1]),
                      disabled: state.rulesBusy,
                      onchange: (e) => { const n = Number(e.target.value); DF.ground_z = Number.isFinite(n) && e.target.value !== '' ? n : F.defaults.ground_z; render(); } }),
-        h('i', {}, `mặc định ${F.defaults.ground_z}`)),
-      h('div', { class: 'm' }, 'Chỉ ảnh hưởng HEADING_REVERSED khi job có ego pose. Kích thước, khoảng cách, yaw nhảy... không phụ thuộc hệ trục.'),
-      F.note ? h('div', { class: 'm', style: 'margin-top:4px' }, F.note) : null) : null;
+        )]) : null;
 
-    const presets = R.presets || [];
-    const cur = presets.find((p) => p.id === R.preset);
-    const pickPreset = (id) => {
-      if (id === R.preset) return;
-      if (R.modified || dirty) { state.pendingPreset = id; render(); } else saveRules({ preset: id });
+    // ---- khoi 2: cac kiem tra. Dang bat: hien tham so; dang tat: chi dong tom tat, bam de mo
+    const card = (c) => {
+      const off = isOff(c.id);
+      const fields = Object.keys(R.editable).filter((k) => R.editable[k].check === c.id);
+      const open = !off || state.openRules.has(c.id);
+      return h('div', { class: 'rule' + (off || !c.enabled ? ' off' : '') + (open ? ' open' : '') },
+        h('div', { class: 'rh' },
+          h('input', { type: 'checkbox', checked: !off, disabled: state.rulesBusy, title: off ? 'Bật kiểm tra' : 'Tắt kiểm tra',
+                       onchange: (e) => toggle(c.id, e.target.checked) }),
+          h('span', { class: 'n', title: [c.name, c.rule, c.id].join(NL) }, ISSUE_NAME[c.id] || c.name),
+          off ? h('button', { class: 'more', title: open ? 'Thu gọn' : 'Xem tham số', 'aria-expanded': String(open), onclick: () => flip(c.id) },
+            open ? '▾' : '▸') : null),
+        off && open ? h('div', { class: 'd' }, c.rule) : null,
+        !c.enabled ? h('div', { class: 'need' }, 'Chưa chạy: cần ego pose') : null,
+        open && fields.length ? h('div', { class: 'flds' }, fields.map(field)) : null);
     };
-    const presetBox = presets.length ? h('div', { class: 'presetbox' },
-      h('div', { class: 'm' }, 'Bộ luật'),
-      h('select', { disabled: state.rulesBusy, onchange: (e) => pickPreset(e.target.value) },
-        R.preset ? null : h('option', { value: '', selected: true }, 'Tùy chỉnh (khởi động bằng --profile/--config)'),
-        presets.map((p) => h('option', { value: p.id, selected: p.id === R.preset }, p.name))),
-      cur ? h('div', { class: 'd' }, cur.desc) : null,
-      state.pendingPreset ? h('div', { class: 'hint', style: 'margin:6px 0 0' },
-        h('span', {}, `Chuyển sang "${presetName(state.pendingPreset)}" sẽ bỏ các chỉnh sửa luật hiện tại.`),
-        h('button', { class: 'b sm', onclick: () => saveRules({ preset: state.pendingPreset }) }, 'Chuyển'),
-        h('button', { class: 'b sm ghost', onclick: () => { state.pendingPreset = ''; render(); } }, 'Hủy')) : null) : null;
 
-    return h('div', { class: 'rules' },
+    // ---- khoi 3: bang kich thuoc
+    const sizeBox = sizes.length ? section('sizes', `Kích thước class (${sizes.length})`, 'Khoảng cho phép theo từng class, đơn vị mét',
+      h('table', { class: 'sz' }, h('tr', {}, h('th', {}, 'Class'), h('th', {}, 'w (m)'), h('th', {}, 'l (m)'), h('th', {}, 'h (m)')),
+        sizes.map(([c, d]) => h('tr', {}, h('td', {}, c.replace(/^(vehicle|human|movable_object)\./, '')),
+          (d || []).map((x) => h('td', {}, x[0].toFixed(2) + '–' + x[1].toFixed(2))))))) : null;
+
+    // ---- chan ghim: chi noi bat khi co thay doi
+    const reset = R.modified ? (state.confirmReset ?
+      h('button', { class: 'b sm warn', disabled: state.rulesBusy, onclick: () => saveRules({ reset: true }) }, 'Chắc chắn?') :
+      h('button', { class: 'b sm ghost', disabled: state.rulesBusy, onclick: () => { state.confirmReset = true; render(); } }, 'Khôi phục mặc định')) : null;
+    const note = state.rulesErr || state.rulesMsg || (dirty ? 'Chưa lưu' : 'Chưa có thay đổi');
+    const foot = h('div', { class: 'rfoot' + (dirty ? ' dirty' : '') },
+      h('span', { class: 'tx' + (state.rulesErr ? ' bad' : state.rulesMsg ? ' good' : ''),
+                  title: note + NL + 'Luật lưu trên server, dùng chung cho mọi người' }, note),
+      reset,
+      dirty ? h('button', { class: 'b sm ghost', disabled: state.rulesBusy, onclick: () => { initDraft(); render(); } }, 'Hoàn tác') : null,
+      dirty ? h('button', { class: 'b write', disabled: state.rulesBusy,
+                            onclick: () => saveRules({ values: D.values, disabled: D.disabled, frame: D.frame }) }, 'Lưu luật') : null);
+
+    return [h('div', { class: 'rules' },
       presetBox,
-      h('div', { class: 'ridrow' },
-        h('span', {}, 'Mã luật ', h('b', {}, R.rules_id + (R.modified ? '*' : ''))),
-        R.modified ? h('span', { class: 'tag off' }, 'đã chỉnh so với mặc định') : h('span', { class: 'tag' }, 'mặc định')),
-      state.rulesErr ? h('div', { class: 'status err', style: 'padding:6px 0' }, state.rulesErr) : null,
-      state.rulesMsg ? h('div', { class: 'status', style: 'padding:6px 0;color:var(--ok)' }, state.rulesMsg) : null,
-
       frameBox,
-      h('h4', {}, `Các kiểm tra (${R.checks.filter((c) => !isOff(c.id)).length}/${R.checks.length})`),
-      R.checks.map((c) => {
-        const off = isOff(c.id);
-        const fields = Object.keys(R.editable).filter((k) => R.editable[k].check === c.id);
-        return h('div', { class: 'rule' + (off || !c.enabled ? ' off' : '') },
-          h('label', { class: 'n tg' },
-            h('input', { type: 'checkbox', checked: !off, disabled: state.rulesBusy, onchange: (e) => toggle(c.id, e.target.checked) }),
-            c.name, h('i', {}, c.id),
-            h('span', { class: 'tag src-' + c.source, title: c.source_label }, SRC_SHORT[c.source] || c.source),
-            !c.enabled ? h('span', { class: 'tag off' }, 'chưa chạy: cần ego pose') : null),
-          h('div', { class: 'd' }, c.rule),
-          fields.length ? h('div', { class: 'flds' }, fields.map(field)) : null);
-      }),
-
-      h('div', { class: 'acts2' },
-        h('button', { class: 'b write', disabled: !dirty || state.rulesBusy,
-                      onclick: () => saveRules({ values: D.values, disabled: D.disabled, frame: D.frame }) }, dirty ? 'Lưu luật' : 'Chưa có thay đổi'),
-        dirty ? h('button', { class: 'b ghost', disabled: state.rulesBusy, onclick: () => { initDraft(); render(); } }, 'Hoàn tác') : null,
-        R.modified ? (state.confirmReset ?
-          h('button', { class: 'b warn', disabled: state.rulesBusy, onclick: () => saveRules({ reset: true }) }, 'Chắc chắn khôi phục?') :
-          h('button', { class: 'b ghost', disabled: state.rulesBusy, onclick: () => { state.confirmReset = true; render(); } }, 'Khôi phục mặc định')) : null),
-      h('div', { class: 'm', style: 'margin-top:6px' }, 'Luật lưu trên server và dùng chung cho mọi người. Mỗi lần chạy QC ghi kèm mã luật vào ghi chú cờ.'),
-
-      h('h4', {}, 'Cấu hình cố định (sửa bằng file)'),
-      h('div', { class: 'kv' },
-        h('span', {}, 'Profile'), h('span', {}, R.profile || '-'),
-        h('span', {}, 'Ngưỡng (config)'), h('span', {}, R.config || '-'),
-        h('span', {}, 'Bảng guideline'), h('span', {}, `${R.guideline_file} (#${R.guideline_hash})`),
-        h('span', {}, 'Nguồn kích thước'), h('span', {}, R.size_source === 'guideline' ? 'Bảng guideline 4.3 ± sai số' : 'Thống kê từ dữ liệu'),
-        h('span', {}, 'Ego pose'), h('span', {}, R.has_ego_pose ? 'Có' : 'Không (tắt kiểm tra hướng theo vận tốc)'),
-        meta.source ? [h('span', {}, 'Số điểm LiDAR kỳ vọng lấy từ'), h('span', {}, `${meta.n_boxes || '?'} box, ${meta.source}`)] : null),
-      sizes.length ? h('details', {}, h('summary', {}, `Khoảng kích thước từng class (${sizes.length})`),
-        h('table', { class: 'sz' }, h('tr', {}, h('th', {}, 'Class'), h('th', {}, 'w (m)'), h('th', {}, 'l (m)'), h('th', {}, 'h (m)')),
-          sizes.map(([c, d]) => h('tr', {}, h('td', {}, c.replace(/^(vehicle|human|movable_object)\./, '')),
-            (d || []).map((x) => h('td', {}, x[0].toFixed(2) + ' – ' + x[1].toFixed(2))))))) : null);
+      h('h4', {}, `Kiểm tra (${R.checks.filter((c) => !isOff(c.id)).length}/${R.checks.length})`),
+      R.checks.map(card),
+      h('div', { class: 'gap' }),
+      sizeBox), foot];
   }
 
   function render() {
@@ -673,7 +679,16 @@
       h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: toggleRules,
                     title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? 'Kết quả' : 'Luật'),
       h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, 'Đóng'));
-    if (state.showRules) { els.panel.className = 'panel tall'; applyLayout(); put(els.panel, header, rulesView(), els.rz); return; }
+    if (state.showRules) {
+      els.panel.className = 'panel tall';
+      applyLayout();
+      const old = els.panel.querySelector('.rules');
+      const y = old ? old.scrollTop : 0;                         // bat / tat mot kiem tra khong duoc nhay ve dau trang
+      put(els.panel, header, rulesView(), els.rz);
+      const now = els.panel.querySelector('.rules');
+      if (now) now.scrollTop = y;
+      return;
+    }
 
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'b primary', disabled: state.busy, onclick: run },
@@ -697,7 +712,7 @@
       h('span', { class: 'sm', title: msgTip || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
                                        (state.last.restoredAt ? '. Kết quả lưu từ lần trước, bấm "Chạy lại QC" để cập nhật.' : '') },
         state.busy ? h('span', { class: 'spin' }) : null,
-        state.msg || `${r.summary.cuboids} box, ${presetName(r.preset)}${r.rules_modified ? '*' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
+        state.msg || `${r.summary.cuboids} box${r.rules_modified ? ', luật đã chỉnh' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
       warns.length ? h('button', { class: 'lnk', onclick: () => { state.showWarn = !state.showWarn; render(); } },
         `${warns.length} lưu ý`) : null,
       sum && sum.total ? h('button', { class: 'b sm ghost' + (state.showReview ? ' on' : ''),
