@@ -1,5 +1,10 @@
 # Pilot nhỏ: đo số vòng bị trả lại và IoU 3D (chạy được trong một buổi)
 
+> **Cập nhật 05/12/2026:** pilot chỉ giữ lỗi thuộc 4 rule của đề (lỗi dịch box được trả về như gốc); ego pose theo từng cảnh (`docker-compose.pilot.yml`);
+> 4 người, 4 cảnh, 8 task: `pilot_kit plan --annotators A1,A2,A3,A4 --scenes scene-0061,scene-0103,scene-0655,scene-0757 --prefix demo2`, rồi `setup`.
+> Chạy server bằng `docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build`. Xem [`DEMO.md`](DEMO.md). Các mục dưới nói 2 người / 6 cảnh / demo overlay là bản cũ.
+
+
 Mục tiêu: có **số đo thật đầu tiên** cho hai chỉ số của đề N2-04C (baseline → pilot) với 2 người và 6 cảnh nuScenes. Đây là bản rút gọn của
 [`PILOT.md`](PILOT.md) (thiết kế đầy đủ, ~63 task mỗi nhóm). Bộ công cụ: `python -m cuboidqc.evaluation.pilot_kit`.
 
