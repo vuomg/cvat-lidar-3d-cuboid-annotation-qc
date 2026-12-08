@@ -352,9 +352,8 @@
   }
 
   /** Dong tom tat o chan panel. */
-  function footText(r, preview) {
-    return preview ? `Sửa ${r.stats.applied} box \u2022 giữ ${r.stats.skipped} gợi ý` :
-      `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
+  function footText(r) {
+    return `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
   }
 
   function filterItems(items, f) {

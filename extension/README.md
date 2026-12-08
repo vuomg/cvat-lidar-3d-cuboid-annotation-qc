@@ -33,7 +33,6 @@ Extension chạy trên `http://localhost/*`, `http://127.0.0.1/*`, `https://cvat
 | Danh sách lỗi | **Nhóm theo frame** ("Frame 2 — 2 lỗi"); mỗi lỗi có huy hiệu **#23** là **ID đối tượng hiển thị ở danh sách bên phải của CVAT**, kèm vị trí `x, y` và khoảng cách tới xe |
 | Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó** (khung Top/Side/Front hiện box đó). Không tải lại trang, kết quả QC còn nguyên. Bấm tiêu đề "Frame N" để chỉ nhảy frame |
 | **Ghi cờ & gợi ý vào job** | Đặt thuộc tính `qc_issue` / `qc_note` lên cuboid bị cờ và tạo cuboid xanh `QC_SUGGESTION` tại vị trí gợi ý. Có hộp xác nhận. Tải lại trang sau khi ghi. |
-| **Tự sửa (xem trước)** | Tính trước những gì sẽ tự sửa (chính sách `conservative`: lật hướng khi ERROR, sửa kích thước theo track). Sau đó nút ghi đổi thành "Ghi thay đổi tự sửa vào job". |
 
 **Hãy lưu (Ctrl+S) mọi thay đổi chưa lưu trước khi ghi**: extension đọc nhãn từ server CVAT, không thấy phần chưa lưu, và trang tải lại sau khi ghi.
 
@@ -43,7 +42,7 @@ Extension chạy trên `http://localhost/*`, `http://127.0.0.1/*`, `https://cvat
 - mỗi label đối tượng có attribute dạng text `qc_issue`, `qc_note`.
 
 Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Project demo (`cuboid-qc-demo`) đã có sẵn (do `cvat_setup.py` tạo).
-Extension **không** tự sửa cấu hình label của project.
+Extension **không** sửa box và không sửa cấu hình label của project: chỉ đánh dấu và gợi ý, người gán quyết định.
 
 ## Bảo mật
 - Server chỉ lắng nghe `127.0.0.1`. Có token (`X-QC-Token`) hoặc chế độ máy cá nhân `--no-auth` (header riêng của extension + kiểm `Host` + từ chối `Origin` của trang web; không chặn được chương trình khác trên cùng máy). Không bật CORS nên trang web khác không đọc được phản hồi.

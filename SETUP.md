@@ -128,7 +128,7 @@ Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). G�
 - Lỗi được **nhóm theo frame**, mỗi lỗi có huy hiệu **#ID** (ID đối tượng ở danh sách bên phải của CVAT) và vị trí `x, y`.
   Bấm một lỗi: nhảy tới frame đó và **chọn đúng đối tượng** trong CVAT (không tải lại trang).
 - **Ghi cờ & gợi ý vào job**: có hộp xác nhận. **Lưu (Ctrl+S) mọi thay đổi trong CVAT trước**.
-- **Tự sửa (xem trước)**: tính trước phần tự sửa theo chính sách `conservative`.
+- Panel chỉ đánh dấu và gợi ý, **không tự sửa box**.
 
 ## 4. Kiểm tra cài đặt thành công
 | Việc | Kết quả đúng |

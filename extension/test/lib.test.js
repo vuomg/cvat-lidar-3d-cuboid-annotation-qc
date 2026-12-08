@@ -363,8 +363,7 @@ test('commonIssues: ca nhom cung loai loi thi tra ve de ghi mot lan o dau nhom; 
   assert.equal(L.commonIssues([]), null);
 });
 
-test('footText: mot dong ngan, khac nhau giua xem thuong va xem truoc tu sua', () => {
+test('footText: mot dong ngan', () => {
   const r = { summary: { flagged: 50 }, stats: { suggestions: 37, applied: 5, skipped: 12 } };
-  assert.equal(L.footText(r, false), '50 mục xem • +37 box gợi ý');
-  assert.equal(L.footText(r, true), 'Sửa 5 box • giữ 12 gợi ý');
+  assert.equal(L.footText(r), '50 mục xem • +37 box gợi ý');
 });

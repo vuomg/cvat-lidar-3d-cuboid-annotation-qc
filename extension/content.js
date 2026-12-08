@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  lastApply: false, showRules: false, layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '', policy: 'conservative' };
+                  showRules: false, layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -197,9 +197,6 @@
     .t { font-weight: 650; font-size: 12.5px; line-height: 22px; } .m { color: var(--mut); font-size: 11.5px; margin-top: 1px; }
     .note { color: #d5dae5; font-size: 12px; line-height: 18px; padding: 2px 0; word-break: break-word; }
     .fix { margin-top: 2px; color: var(--ok); font-size: 12px; }
-    .auto.man { background: #3a3320; color: var(--warn); }
-    .nrow .auto { flex: none; background: transparent; border: 1px solid #3f8f68; color: #a8f0cc; line-height: 16px; margin: 2px 8px 0 0; }
-    .auto { background: #1b3b2b; color: #a8f0cc; border-radius: 8px; padding: 0 6px; margin-left: 5px; font-size: 11px; }
     .empty { padding: 26px 20px; color: var(--mut); text-align: center; line-height: 1.6; }
         .foot { padding: 7px 18px 7px 14px; border-top: 1px solid var(--line); background: var(--bg2); display: flex; gap: 10px; align-items: center; }
     .foot .tx { flex: 1; min-width: 0; font-size: 12px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -260,8 +257,6 @@
     .review { padding: 2px 14px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
     .review .rv { margin-top: 4px; } .review .rl { padding: 2px 0; color: #b4bbc9; }
     button.b.ghost.on { border-color: var(--acc); color: var(--acc); background: #1c2a3f; }
-    .prev { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 4px 9px; background: #1c2a3f; border: 1px solid #2f4a73; border-radius: 8px; font-size: 12px; line-height: 1.45; }
-    .prev span { flex: 1; }
     .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 3;
           background: linear-gradient(135deg, transparent 52%, #5b6579 52%, #5b6579 60%, transparent 60%, transparent 72%, #5b6579 72%, #5b6579 80%, transparent 80%); }
     .rules h4 { margin: 12px 0 5px; font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .4px; }
@@ -303,7 +298,7 @@
   function saveLast() {
     try {
       const r = state.last.result;     // khong luu `plan` (co the rat lon); ghi can chay lai QC de co ke hoach
-      sessionStorage.setItem(storeKey(), JSON.stringify({ ts: Date.now(), apply: state.lastApply,
+      sessionStorage.setItem(storeKey(), JSON.stringify({ ts: Date.now(),
         result: { summary: r.summary, items: r.items, warnings: r.warnings, can_write: r.can_write, stats: r.stats,
                   rules_id: r.rules_id, rules_modified: r.rules_modified, preset: r.preset } }));
     } catch (e) { /* day bo nho: bo qua, chi mat tinh nang khoi phuc */ }
@@ -317,7 +312,6 @@
       state.last = { result: { ...o.result, plan: null }, restoredAt: o.ts };
       state.expanded = new Set();
       state.autoExpand = true;
-      state.lastApply = !!o.apply;
     } catch (e) { /* du lieu hong: bo qua */ }
   }
 
@@ -421,15 +415,6 @@
   }
 
   function resetLayout() { state.layout = null; saveLayout(); render(); }
-
-  /** Chuyen nhanh panel sang ben kia man hinh (giu kich thuoc hien tai). */
-  function flipSide() {
-    const r = els.panel.getBoundingClientRect();
-    const W = window.innerWidth;
-    state.layout = clampLayout({ x: r.left + r.width / 2 > W / 2 ? 16 : W - r.width - 16, y: r.top, w: r.width, h: r.height });
-    saveLayout();
-    applyLayout();
-  }
 
   // nut tron QC cung keo duoc (keo > 4 px thi coi la keo, khong mo panel)
   const FAB_KEY = 'cuboidQc:fab';
@@ -685,25 +670,14 @@
                               onmousedown: (e) => { if (!e.target.closest('button')) startDrag(e, 'move'); }, ondblclick: resetLayout },
       h('span', { class: 'ttl' }, 'Cuboid QC'),
       state.job ? h('span', { class: 'job' }, `job ${state.job.jobId}`) : null,
-      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: flipSide, title: 'Chuyển panel sang bên trái / phải màn hình' }, 'Đổi bên'),
-      h('button', { class: 'b sm ghost', onclick: toggleRules,
+      h('button', { class: 'b sm ghost', style: 'margin-left:auto', onclick: toggleRules,
                     title: 'Xem các luật và ngưỡng server đang áp dụng' }, state.showRules ? 'Kết quả' : 'Luật'),
       h('button', { class: 'x', style: 'margin-left:0', onclick: toggle, title: 'Đóng' }, 'Đóng'));
     if (state.showRules) { els.panel.className = 'panel tall'; applyLayout(); put(els.panel, header, rulesView(), els.rz); return; }
 
-    const policyText = state.policy === 'all' ?
-      'Chính sách "all": áp dụng mọi gợi ý có box, kể cả dịch box (có thể làm hỏng nhãn đúng).' :
-      'Chính sách "conservative": chỉ lật hướng khi lỗi mức ERROR và đưa kích thước về mốc của chính track.';
-    const preview = !!(r && state.lastApply);
     const acts = h('div', { class: 'acts' },
-      h('button', { class: 'b primary', disabled: state.busy, onclick: () => run(false) },
-        state.busy ? h('span', { class: 'spin' }) : null, state.busy ? 'Đang chạy...' : (r ? 'Chạy lại QC' : 'Chạy QC')),
-      h('button', { class: 'b sm ghost' + (preview ? ' on' : ''), disabled: state.busy, onclick: () => run(true),
-                    title: 'Chạy QC rồi tính xem những box nào sửa được tự động. CHỈ XEM, chưa ghi gì vào CVAT. ' + policyText },
-        preview ? 'Đang xem' : 'Xem tự sửa'));
-    const previewBox = preview ? h('div', { class: 'prev', title: 'Mục có nhãn "tự sửa" sẽ được sửa khi bấm "Ghi thay đổi". ' + policyText },
-      h('span', {}, r.can_write ? 'Chưa ghi vào CVAT' : `${L.footText(r, true)}, chưa ghi`),
-      h('button', { class: 'b sm', onclick: () => run(false) }, 'Thoát')) : null;
+      h('button', { class: 'b primary', disabled: state.busy, onclick: run },
+        state.busy ? h('span', { class: 'spin' }) : null, state.busy ? 'Đang chạy...' : (r ? 'Chạy lại QC' : 'Chạy QC')));
 
     const status = [];
     if (state.msg && !r) status.push(h('div', { class: 'status' }, state.busy ? h('span', { class: 'spin' }) : null, state.msg));
@@ -732,7 +706,7 @@
         sum.reviewed ? `Duyệt ${sum.reviewed}/${sum.total} \u2022 Xuất` : 'Xuất') : null) : null;
     const warnPop = r && state.showWarn && warns.length ? h('div', { class: 'warnpop' }, warns.map((w) => h('div', {}, '• ' + w))) : null;
     const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi.'),
-      h('button', { class: 'b sm', onclick: () => run(state.lastApply) }, 'Chạy lại')) : null;
+      h('button', { class: 'b sm', onclick: run }, 'Chạy lại')) : null;
 
     // ---- thanh cong cu: loc loai loi, kieu nhom, dieu huong
     const counts = issueCounts();
@@ -780,16 +754,15 @@
     }
     const itemRow = (it, showObject, hideTitle) => {
       const cid = L.uiIdOf(state.uiIds, it);
-      // goi y sua chi can mot dong rieng khi co ghi chu khong tu noi duoc viec phai lam; con lai chi gan nhan "tu sua"
+      // goi y sua chi can mot dong rieng khi co ghi chu khong tu noi duoc viec phai lam
       const explain = !!it.fix && !it.notes.every((n) => L.actionOf(n, state.uiIds));
-      const autoTag = it.fix && it.fix.auto ? h('span', { class: 'auto', title: it.fix.text + NL + 'Sẽ được tự sửa khi bấm Ghi thay đổi (theo chính sách)' }, 'tự sửa') : null;
       return h('div', { class: 'it ' + it.severity + (state.active === it.token ? ' act' : ''), onclick: () => go(it),
                         title: 'Bấm: nhảy tới frame và chọn đối tượng này trong danh sách bên phải của CVAT' },
         h('span', { class: 'fr' }, showObject ? (cid === null ? '#?' : '#' + cid) : 'Frame ' + it.frame),
         h('div', { class: 'grow' },
           hideTitle ? null : h('div', { class: 't', title: it.issues.map(helpOf).join(NL) },
             it.issues.map(nameOf).join(', '), h('span', { class: 'sub' }, showObject ? ` (${it.label})` : '')),
-          it.notes.map((n, i) => {                                                    // moi co co ly do rieng va phan quyet rieng
+          it.notes.map((n) => {                                                       // moi co co ly do rieng va phan quyet rieng
             const issue = L.noteIssue(n);
             const key = issue ? L.verdictKey(it.token, issue) : null;
             const cur = key ? state.verdicts[key] : null;
@@ -798,11 +771,9 @@
               onclick: (e) => { e.stopPropagation(); setVerdict(key, cur === kind ? null : kind); } }, text);
             return h('div', { class: 'nrow' },
               h('div', { class: 'note', title: (issue ? helpOf(issue) + NL : '') + n }, L.actionOf(n, state.uiIds) || n),
-              i === 0 && !explain ? autoTag : null,
               key ? h('span', { class: 'vbs' + (cur ? ' set' : '') }, vb('ok', 'Đúng', 'Cờ đúng (lỗi thật)'), vb('fp', 'Sai', 'Báo nhầm')) : null);
           }),
-          explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text,
-            autoTag || h('span', { class: 'auto man', title: 'Tool không tự áp dụng gợi ý này: bạn tự sửa hoặc xóa trong CVAT' }, 'bạn quyết')) : null));
+          explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text) : null));
     };
     const groupHead = (g, common) => {
       const open = state.expanded.has(g.key);
@@ -831,10 +802,9 @@
     // ---- chan panel: chi hien nut Ghi khi ghi duoc; khong thi noi ro ly do (khong hien so "se ghi" gay hieu nham)
     const foot = r ? (r.can_write ?
       h('div', { class: 'foot' },
-        h('div', { class: 'tx', title: state.lastApply ? `Tự sửa ${r.stats.applied} box, giữ ${r.stats.skipped} gợi ý cho bạn quyết định` :
-          `${r.summary.flagged} mục cần xem. ${r.stats.suggestions} box gợi ý (QC_SUGGESTION) sẽ được thêm khi ghi.` },
-          L.footText(r, state.lastApply)),
-        h('button', { class: 'b write', disabled: !canWrite, onclick: write }, state.lastApply ? 'Ghi thay đổi' : 'Ghi vào job')) :
+        h('div', { class: 'tx', title: `${r.summary.flagged} mục cần xem. ${r.stats.suggestions} box gợi ý (QC_SUGGESTION) sẽ được thêm khi ghi.` },
+          L.footText(r)),
+        h('button', { class: 'b write', disabled: !canWrite, onclick: write }, 'Ghi vào job')) :
       h('div', { class: 'foot' }, h('div', { class: 'tx', title: 'Chưa ghi được vào job, xem mục lưu ý. Cờ chỉ mang tính tham khảo.' },
         'Chỉ xem: thiếu label hoặc thuộc tính'))) : null;
 
@@ -842,7 +812,7 @@
     applyLayout();
     const oldList = els.panel.querySelector('.list');
     const scrolled = oldList ? oldList.scrollTop : 0;
-    put(els.panel, header, acts, previewBox, ...status, strip, warnPop, staleBox, tools, review, list, foot, els.rz);
+    put(els.panel, header, acts, ...status, strip, warnPop, staleBox, tools, review, list, foot, els.rz);
     list.scrollTop = scrolled;
     if (state.scrollToActive) {                                   // sau khi bam Truoc/Sau: dua muc dang chon vao tam nhin
       state.scrollToActive = false;
@@ -858,14 +828,13 @@
     render();
   }
 
-  async function run(apply) {
+  async function run() {
     if (state.busy || !state.job) return;
     state.busy = true;
-    state.lastApply = apply;
     setMsg('Bắt đầu...');
     try {
       const out = await L.runQc({ cvat: makeCvat(state.job.origin), server }, {
-        jobId: state.job.jobId, origin: state.job.origin, apply, policy: state.policy, onProgress: (m) => setMsg(m) });
+        jobId: state.job.jobId, origin: state.job.origin, apply: false, onProgress: (m) => setMsg(m) });
       state.last = out;
       state.expanded = new Set();
       state.autoExpand = true;
@@ -882,16 +851,14 @@
   async function write() {
     if (!state.last || state.busy) return;
     if (!state.last.result.plan) {                 // ket qua khoi phuc: chua co ke hoach ghi -> tinh lai
-      await run(state.lastApply);
+      await run();
       if (state.err || !state.last || !state.last.result.plan) return;
     }
     const r = state.last.result;
     const lines = [
-      state.lastApply ? `Sẽ GHI THAY ĐỔI TỰ SỬA vào job ${state.job.jobId}: sửa ${r.stats.applied} box.` :
-        `Sẽ ghi vào job ${state.job.jobId}: ${r.summary.flagged} cờ (thuộc tính qc_issue / qc_note) và ${r.stats.suggestions} cuboid gợi ý QC_SUGGESTION.`,
+      `Sẽ ghi vào job ${state.job.jobId}: ${r.summary.flagged} cờ (thuộc tính qc_issue / qc_note) và ${r.stats.suggestions} cuboid gợi ý QC_SUGGESTION.`,
       '', 'Hãy LƯU mọi thay đổi chưa lưu trong CVAT trước (Ctrl+S). Trang sẽ tải lại sau khi ghi.',
     ];
-    if (state.lastApply && state.policy === 'all') lines.push('', 'CẢNH BÁO: chính sách "all" có thể làm hỏng nhãn đúng.');
     if (!window.confirm(lines.join('\n'))) return;
     state.busy = true;
     try {
@@ -1021,11 +988,6 @@
   }
 
   function init() {
-    try {
-      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-        sendBg({ type: 'qc-settings' }).then((s) => { if (s && s.policy) { state.policy = s.policy; render(); } }).catch(() => {});
-      }
-    } catch (e) { /* che do thu nghiem */ }
     sync();
     setInterval(sync, 1000);
   }

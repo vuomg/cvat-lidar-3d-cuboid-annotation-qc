@@ -24,13 +24,6 @@ Lấy token bằng <code>powershell -File scripts/copy_token.ps1</code> (chép v
 <label for="token">Token (để trống nếu server chạy <code>--no-auth</code>, mặc định của Docker)</label>
 <input id="token" type="password" autocomplete="off" placeholder="chỉ cần khi server yêu cầu token">
 
-<label for="policy">Chính sách khi bấm "Tự sửa"</label>
-<select id="policy">
-  <option value="conservative">conservative (khuyến nghị): chỉ lật hướng khi ERROR và sửa kích thước theo track</option>
-  <option value="all">all: áp dụng mọi gợi ý có box (có thể làm hỏng nhãn đúng)</option>
-</select>
-<p class="hint warn">Với "all", dịch box tự động đã được đo là làm hỏng nhãn đúng ở phần lớn trường hợp. Chỉ dùng khi bạn sẽ xem lại từng box.</p>
-
 <button id="save">Lưu</button><button id="test">Kiểm tra kết nối</button><button id="paste">Dán token từ clipboard</button>
 <div id="status"></div>
 <pre id="rules" style="white-space:pre-wrap;font:12px/1.5 system-ui;color:#555;margin-top:14px"></pre>

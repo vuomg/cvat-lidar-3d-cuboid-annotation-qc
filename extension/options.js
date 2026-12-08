@@ -1,4 +1,4 @@
-const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '', policy: 'conservative' };
+const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '' };
 const $ = (id) => document.getElementById(id);
 
 function show(msg, cls) {
@@ -19,7 +19,6 @@ async function load() {
   }
   $('serverUrl').value = cfg.serverUrl;
   $('token').value = cfg.token;
-  $('policy').value = cfg.policy;
   if (migrated) show('Đã tự đổi địa chỉ cũ (cổng 8766) sang ' + cfg.serverUrl + '.', 'ok');
   await check(migrated);                                 // tu kiem khi mo trang: dia chi / token con dung khong
 }
@@ -48,7 +47,7 @@ async function save() {
     show('Địa chỉ phải là http://127.0.0.1:PORT hoặc http://localhost:PORT (server chỉ chạy trên máy này).', 'bad');
     return false;
   }
-  await chrome.storage.local.set({ serverUrl, token: cleanToken($('token').value), policy: $('policy').value });
+  await chrome.storage.local.set({ serverUrl, token: cleanToken($('token').value) });
   show('Đã lưu.', 'ok');
   return true;
 }

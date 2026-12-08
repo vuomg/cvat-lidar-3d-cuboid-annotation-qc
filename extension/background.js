@@ -2,7 +2,7 @@
  * Content script khong goi truc tiep duoc server (khac origin, CORS) nen nho service worker (co host_permissions). */
 importScripts('lib.js');
 
-const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '', policy: 'conservative' };
+const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '' };
 // Chi cho phep goi cac duong dan cua server QC, khong cho content script goi URL tuy y.
 const ALLOWED_PATH = /^\/(health|rules|frames(\/\d+)?|qc)(\?.*)?$/;
 
@@ -40,10 +40,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.runtime.openOptionsPage();
     sendResponse({ ok: true });
     return false;
-  }
-  if (msg.type === 'qc-settings') {
-    chrome.storage.local.get(DEFAULTS).then((cfg) => sendResponse({ policy: cfg.policy, serverUrl: cfg.serverUrl }));
-    return true;
   }
   return false;
 });

@@ -24,3 +24,11 @@ test('content.js khong khai bao trung ham', () => {
   const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map((m) => m[1]);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
 });
+
+// Panel chi danh dau va goi y: khong co che do tu sua box.
+test('content.js khong co duong nao yeu cau server tu sua box', () => {
+  const src = fs.readFileSync(path.join(dir, 'content.js'), 'utf8');
+  assert.ok(src.includes('apply: false,'));
+  for (const s of ['run(true)', 'lastApply', 'Xem tự sửa', 'Ghi thay đổi']) assert.ok(!src.includes(s), s);
+  assert.ok(!fs.readFileSync(path.join(dir, 'options.html'), 'utf8').includes('id="policy"'));
+});
