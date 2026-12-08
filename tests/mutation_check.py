@@ -110,6 +110,10 @@ MUTATIONS = [
     ('cuboidqc/cvat/gate.py', 'if not has_pose:', 'if False:', 'gate: thieu ego pose van PASS'),
     ('cuboidqc/cvat/gate.py', 'return all(n in have for n in names if n)', 'return True', 'gate: coi nhu du ego pose'),
     ('cuboidqc/cvat/gate.py', 'res = cj.run(client, job_id, None, meta if pose else None, preset=PRESET)', 'res = cj.run(client, job_id, None, meta if pose else None)', 'gate: khong dung bo luat cua de'),
+    ('cuboidqc/core/ensemble.py', 'if len(names) >= need:', 'if names:', 'vote: mot model cung du de bao'),
+    ('cuboidqc/core/ensemble.py', 'if not seen:', 'if not found:', 'vote: khac class bi coi la khong co vat'),
+    ('cuboidqc/core/ensemble.py', 'if len(c) >= need and ', 'if ', 'vote: box thieu khong can du phieu'),
+    ('cuboidqc/core/ensemble.py', 'side = max((same, flip)', 'side = max((same + flip, [])', 'vote: gop huong khong theo so dong'),
 ]
 
 

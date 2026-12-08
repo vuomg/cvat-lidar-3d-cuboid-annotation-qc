@@ -3,7 +3,6 @@
 > **Muon co so do dau tien trong mot buoi?** Dung ban rut gon [`PILOT_MINI.md`](PILOT_MINI.md) (2 nguoi, 6 canh nuScenes co loi chen, reviewer tu dong): `python -m cuboidqc.evaluation.pilot_kit`.
 
 Muc tieu: chung minh bang so lieu that rang cong cu giam **so vong bi tra lai** va tang **IoU 3D** cua nhan cuoi.
-`pilot_sim.py` chi la uoc luong theo gia dinh; tai lieu nay la cach do that.
 
 ## 1. Thiet ke
 - **Don vi task:** 1 clip lien tiep (de xuat 10 keyframe = 1 scene nuScenes 20 s) de co du box va tracking.

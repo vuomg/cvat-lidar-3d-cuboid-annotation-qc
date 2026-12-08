@@ -127,7 +127,7 @@ flowchart LR
     IOU --> PL
 ```
 
-Mô tả chi tiết từng bước, kiến thức nền cần biết và các bẫy đã gặp: [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+Quy trình QC (gate sau khi nộp, trước reviewer): [`docs/QUY_TRINH.md`](docs/QUY_TRINH.md).
 
 ## Cấu trúc repo
 
@@ -212,7 +212,8 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 | [`SETUP.md`](SETUP.md) | Cài đặt, chạy server, nạp extension, demo trên CVAT, xử lý sự cố |
 | [`extension/README.md`](extension/README.md) | Cách dùng extension, bảo mật, giới hạn, danh sách kiểm tra thủ công |
 | [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md) | Đối chiếu từng hạng mục reviewer của guideline với checker, quy ước đã suy ra cần xác nhận |
-| [`docs/WORKFLOW.md`](docs/WORKFLOW.md) | Workflow, pipeline, kiến thức nền và các bẫy đã gặp khi làm đề tài |
+| [`docs/QUY_TRINH.md`](docs/QUY_TRINH.md) | Quy trình QC trong dây chuyền gán nhãn |
+| [`docs/VOTE_MODEL.md`](docs/VOTE_MODEL.md) | So nhãn với dự đoán của một hay nhiều model (mở rộng, chưa chạy với model thật) |
 | [`docs/REFERENCES.md`](docs/REFERENCES.md) | Bài báo tham khảo, bài nào ảnh hưởng phần nào, đã áp dụng đến đâu |
 | [`docs/CVAT_CALIBRATION.md`](docs/CVAT_CALIBRATION.md) | Quy ước cuboid của CVAT (thứ tự scale, chiều quay) đã kiểm chứng |
 | [`docs/PILOT.md`](docs/PILOT.md) | Quy trình pilot với người thật và tiêu chí thành công |
