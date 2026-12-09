@@ -112,7 +112,7 @@
       say(`Nạp point cloud ${done}/${todo.length}...`);
     });
 
-    const body = { job: key, annotations: ann, labels, frame_names: names, apply: false };      // chi doc
+    const body = { job: key, annotations: ann, labels, frame_names: names };      // server chi doc, khong ghi vao CVAT
     say('Server đang chạy QC...');
     let res = await server.call('POST', '/qc', { json: body });
     if (res.status === 200 && res.json.missing_frames && res.json.missing_frames.length) {

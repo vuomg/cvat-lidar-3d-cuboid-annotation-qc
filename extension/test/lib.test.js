@@ -110,7 +110,7 @@ test('runQc: chi nap frame con thieu, roi goi /qc voi du lieu dung', async () =>
   const body = out.result.body;
   assert.deepEqual(body.frame_names, ['0.pcd', '1.pcd', '2.pcd']);
   assert.equal(body.apply_policy, undefined);
-  assert.equal(body.apply, false);
+  assert.equal(body.apply, undefined);                       // server chi doc: khong co che do tu sua
   assert.ok(body.job.startsWith('http://h|job38|D|3'));
   assert.equal(body.labels[0].name, 'Car');
 });

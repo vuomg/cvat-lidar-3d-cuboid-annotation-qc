@@ -8,7 +8,7 @@ mot nhom CO dung tool (extension QC). Reviewer TU DONG so voi gold (nhan goc tru
 Reviewer CHI noi con bao nhieu box sai, khong chi frame / doi tuong. Khong gioi han so lan nop: task chi xong khi duoc nhan;
 task chua duoc nhan khong vao bang so sanh ma duoc liet ke rieng trong bao cao.
 Loi chen gom ca loai 4 rule cua de KHONG kiem (dich box): bao cao dem rieng, de pilot khong thien vi tool.
-So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIEN = "IoU truoc/sau" cua tung nhom (xem docs/PILOT.md).
+So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIEN = "IoU truoc/sau" cua tung nhom (xem docs/PILOT_MINI.md).
 
   python -m cuboidqc.evaluation.pilot_kit plan   --annotators A1,A2 [--seed 1]    # data/pilot/plan.csv (can bang, ghep cap theo canh)
   python -m cuboidqc.evaluation.pilot_kit setup [--plan configs/pilot_plan.csv]   # tao task tren CVAT local (trong project cuboid-qc-demo)

@@ -141,11 +141,8 @@ class TestAuthAndCache(ServerCase):
         self.assertEqual(self.http.call("PUT", "/frames/0", raw=b"x")[0], 400)             # thieu job
         self.assertEqual(self.http.call("GET", "/nope")[0], 404)
 
-    def test_invalid_json_and_policy_are_400_not_500(self):
+    def test_invalid_json_is_400_not_500(self):
         self.assertEqual(self.http.call("POST", "/qc", raw=b"{khong phai json")[0], 400)
-        body = {"job": "j", "annotations": {"shapes": [], "tracks": []}, "labels": LABELS, "frame_names": [],
-                "apply_policy": "bua-bai"}
-        self.assertEqual(self.http.call("POST", "/qc", body)[0], 400)
 
     def test_cors_only_for_allowed_origin(self):
         _, _, h = self.http.call("GET", "/health", headers={"Origin": "http://localhost:8080"})
@@ -191,25 +188,6 @@ class TestQcFlow(ServerCase):
         self.assertEqual(it["dist"], 10.1)                        # khoang cach toi xe
         self.assertIn("BOX_OFFSET", it["issues"])
         self.assertEqual(it["fix"]["kind"], "refit")
-        self.assertFalse(it["fix"]["auto"])                       # conservative: khong tu dich box
-
-    def test_plan_writes_flag_and_suggestion(self):
-        self.upload_all()
-        _, body, _ = self.request()
-        plan = body["plan"]
-        sug = plan["create"]["shapes"]
-        self.assertEqual(len(sug), 1)
-        self.assertEqual(sug[0]["label_id"], 9)
-        self.assertAlmostEqual(sug[0]["points"][1], 0.0, delta=0.26)            # goi y dua box ve dung cho
-        upd = plan["update"]["tracks"][0]["shapes"][1]
-        self.assertIn("BOX_OFFSET", next(a["value"] for a in upd["attributes"] if a["spec_id"] == 11))   # fixture khong co mat dat that: BOX_GROUND co the cung bao
-
-    def test_apply_policy_conservative_keeps_refit_for_human(self):
-        self.upload_all()
-        _, body, _ = self.request(apply=True)
-        self.assertEqual((body["stats"]["applied"], body["stats"]["skipped"]), (0, 1))
-        _, body, _ = self.request(apply=True, apply_policy="all")
-        self.assertEqual(body["stats"]["applied"], 1)
 
     def test_no_ego_pose_warns_about_heading(self):
         self.upload_all()
@@ -284,6 +262,18 @@ class TestFrameCache(unittest.TestCase):
 
 @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "data", "demo_data", "annotations.json"))
                      and os.path.exists(os.path.join(ROOT, "configs", "profile.json")), "can data/demo_data va configs/profile.json")
+
+def _fake_ids(labels_spec):
+    """ID label / attribute gia cho du lieu demo (thay cho id that cua CVAT)."""
+    label_ids = {l["name"]: i + 1 for i, l in enumerate(labels_spec)}
+    attr_ids, n = {}, 100
+    for l in labels_spec:
+        for a in l["attributes"]:
+            n += 1
+            attr_ids[(l["name"], a["name"])] = n
+    return label_ids, attr_ids
+
+
 class TestDemoThroughServer(unittest.TestCase):
     """Chay qua HTTP tren du lieu demo that: phai bat 9/9 loi chen, giong cvat_qc.analyze_job."""
 
@@ -291,12 +281,11 @@ class TestDemoThroughServer(unittest.TestCase):
         from cuboidqc.cvat import demo as cvat_demo
         from cuboidqc.cvat import runner as cq
         from cuboidqc.cvat import setup as cs
-        from cuboidqc.evaluation import cvat_loop as ev
         demo = os.path.join(ROOT, "data", "demo_data")
         meta = _load(os.path.join(demo, "meta.json"))
         labels_spec = _load(os.path.join(demo, "labels.json"))
         neutral = _load(os.path.join(demo, "annotations.json"))
-        label_ids, attr_ids = ev._fake_ids(labels_spec)
+        label_ids, attr_ids = _fake_ids(labels_spec)
         labels = [{"id": label_ids[l["name"]], "name": l["name"],
                    "attributes": [{"id": attr_ids[(l["name"], a["name"])], "name": a["name"]} for a in l["attributes"]]}
                   for l in labels_spec]
@@ -329,12 +318,11 @@ class TestDemoThroughServer(unittest.TestCase):
         self.assertEqual(body["warnings"], [])                       # co ego pose, du label, du point cloud
         # so voi cach tinh truc tiep
         res = cq.analyze_job(ann, {v: k for k, v in label_ids.items()}, meta["frames"],
-                             cq.load_frames_points(demo, meta["frames"]), svc.profile)
+                             lambda i: cvat_demo.read_pcd(os.path.join(demo, "frames", meta["frames"][i]["name"])), svc.profile)
         self.assertEqual(sorted(it["token"] for it in body["items"]), sorted(cq.summarize(res)))
         issues = {i for it in body["items"] for i in it["issues"]}
         self.assertEqual(issues, {"BAD_SIZE", "BOX_OFFSET", "HEADING_REVERSED", "LOW_LIDAR_PTS", "OVERLAP",
                                   "TRACK_SIZE_DRIFT", "YAW_JUMP", "LONG_OCCLUSION"})
-        self.assertEqual(body["stats"]["suggestions"], 49)       # 15 cu + goi y khoa kich thuoc cho cac frame lech keyframe chuan - 6 cua BOX_OFFSET bi loai
 
 
     def test_default_preset_catches_the_four_topic_errors(self):
@@ -342,12 +330,11 @@ class TestDemoThroughServer(unittest.TestCase):
         from cuboidqc.cvat import demo as cvat_demo
         from cuboidqc.cvat import runner as cq
         from cuboidqc.cvat import setup as cs
-        from cuboidqc.evaluation import cvat_loop as ev
         demo = os.path.join(ROOT, "data", "demo_data")
         meta = _load(os.path.join(demo, "meta.json"))
         labels_spec = _load(os.path.join(demo, "labels.json"))
         neutral = _load(os.path.join(demo, "annotations.json"))
-        label_ids, attr_ids = ev._fake_ids(labels_spec)
+        label_ids, attr_ids = _fake_ids(labels_spec)
         labels = [{"id": label_ids[l["name"]], "name": l["name"],
                    "attributes": [{"id": attr_ids[(l["name"], a["name"])], "name": a["name"]} for a in l["attributes"]]}
                   for l in labels_spec]

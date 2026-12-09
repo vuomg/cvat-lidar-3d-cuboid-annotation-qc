@@ -28,11 +28,7 @@ python -W error::ResourceWarning -m unittest discover -s tests     # kỳ vọng
 python -m cuboidqc.core.qc --dataroot <thư mục nuScenes> --version v1.0-mini --out data\report.csv
 ```
 In tóm tắt số cờ theo loại và ghi `data\report.csv`. Cần cả point cloud (`samples\LIDAR_TOP`) để chạy checker `BOX_OFFSET`;
-thêm `--no-points` để bỏ checker này. Viewer HTML để xem từng lỗi:
-```powershell
-python -m cuboidqc.viewer.build --dataroot <thư mục nuScenes> --report data\report.csv
-```
-rồi mở `data\viewer.html` bằng trình duyệt.
+thêm `--no-points` để bỏ checker này.
 
 ## 3. Dùng trong CVAT bằng extension
 
@@ -142,15 +138,16 @@ Cần nuScenes Mini (tải từ trang nuScenes, giải nén, xem điều khoản
 ```powershell
 # thống kê tham chiếu (đã có sẵn configs\profile.json; chỉ cần chạy lại nếu muốn tính lại)
 python -m cuboidqc.core.qcprofile --dataroot <nuScenes> --out configs\profile.json
-# dựng dữ liệu demo: 41 frame .pcd + nhãn + 9 lỗi chèn có sổ ghi (demo.ps1 dùng configs\profile_nuscenes.json: kích thước theo thống kê nuScenes)
+# dựng dữ liệu demo: 41 frame .pcd + nhãn + 9 lỗi chèn có sổ ghi
 python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-0553
 # lưu đăng nhập CVAT (mã hóa bằng Windows DPAPI, một lần; bỏ qua thì script sẽ hỏi mỗi lần)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\save_login.ps1
-# tạo project / task / job demo trên CVAT, rồi chạy QC
+# tạo project / task / job demo trên CVAT
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step setup -Recreate
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step qc
+# chạy QC (chỉ đọc, 4 rule của đề): bấm QC trong job bằng extension, hoặc
+python -m cuboidqc.cvat.gate --job <số job> --meta data\demo_data\meta.json
 ```
-Các bước của `demo.ps1`: `setup`, `calib` (task hiệu chỉnh trục), `dryrun`, `qc`, `apply`; gộp được: `-Step qc,apply,qc`.
+Các bước của `demo.ps1`: `setup`, `calib` (task hiệu chỉnh trục); gộp được: `-Step setup,calib`. Tool không ghi gì vào job.
 Log ở `data\logs\`. Thông tin đăng nhập chỉ qua biến môi trường hoặc ô nhập ẩn, **không ghi ra file** (trừ file mã hóa
 `.cvat_login.xml` nếu bạn chạy `save_login.ps1`; file này nằm trong `.gitignore`).
 

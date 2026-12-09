@@ -298,7 +298,7 @@ class TestAnalyzeIntegration(unittest.TestCase):
         self.assertIn("yaw_jumps", ctx)
 
 class TestSuggestionsAndAdapter(unittest.TestCase):
-    def test_track_lock_suggestion_resizes_to_reference_and_is_not_auto(self):
+    def test_track_lock_suggestion_resizes_to_reference(self):
         anns = [box("A", k, pts=40) for k in range(5)] + [box("A", 5, size=(1.9, 5.5, 1.6), pts=3)]
         rows, ctx = qc.analyze(anns, ["vehicle.car"] * 6, {"v4": "4"}, sample_ts=ts(6))
         sugg = fixes.build_suggestions(ctx)
@@ -306,8 +306,6 @@ class TestSuggestionsAndAdapter(unittest.TestCase):
         self.assertEqual(fx["kind"], "resize")
         self.assertEqual(fx["basis"], "track_lock")
         self.assertEqual(fx["box"]["size"], [1.9, 4.5, 1.6])
-        self.assertFalse(cq._fix_allowed("conservative", fx, {"severity": "ERROR"}))
-        self.assertTrue(cq._fix_allowed("all", fx, {"severity": "ERROR"}))
 
     def test_adapter_carries_occluded_and_frame(self):
         ann = {"shapes": [], "tracks": [{"id": 7, "label_id": 1, "shapes": [

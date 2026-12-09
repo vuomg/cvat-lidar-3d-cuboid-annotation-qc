@@ -641,7 +641,7 @@ class TestCompactNotes(unittest.TestCase):
         det = [r[5] for r in rows if r[3] == "OVERLAP"]
         self.assertTrue(det and det[0].startswith("IoU="), det)
         self.assertIn("chứa", det[0])
-        self.assertRegex(det[0], r"với \S{1,8} \(")           # viewer.partner_of can mau nay
+        self.assertRegex(det[0], r"với \S{1,8} \(")           # mau ghi chu "voi <ID> (" cua co OVERLAP
 
     def test_heading_note(self):
         anns = [ann("p", 0, sample="s0", prev=None, next="a", instance_token="i"),

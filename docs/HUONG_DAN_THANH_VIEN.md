@@ -14,7 +14,8 @@ Làm theo thứ tự: **Phần A** (cài đặt, một lần) → **Phần B** (
 ## Quy định
 - Chỉ mở task của mình. Không trao đổi với người khác về vị trí lỗi hay cách sửa cho tới khi cả nhóm làm xong.
 - **Không mở các file `injected.key`** trong `data\demo_scene-*`: đó là đáp án mà reviewer dùng để chấm.
-- Làm theo guideline V1. Tool chỉ kiểm 4 loại lỗi; các lỗi khác bạn vẫn phải tự tìm.
+- Làm theo [GUIDELINE_PILOT.md](GUIDELINE_PILOT.md) (guideline V1 cộng các điểm riêng của pilot). Đặc biệt: **không xóa và không bật Outside** cho box đúng chỉ vì nó xa hoặc ít điểm, vì reviewer chấm theo nhãn gốc nuScenes.
+  Tool chỉ kiểm 4 loại lỗi; các lỗi khác bạn vẫn phải tự tìm.
 - Khi làm task baseline thì **tắt extension** (`edge://extensions`, tắt công tắc *Cuboid QC cho CVAT*).
 - Mỗi task nên làm liền một lượt. Thời gian được tính từ lúc bấm giờ tới lúc nộp.
 

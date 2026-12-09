@@ -1,14 +1,15 @@
 # Chay cac buoc demo tren CVAT local. Hoi tai khoan CVAT (mat khau an), chi giu trong tien trinh nay.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step setup -Recreate
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step calib,qc
-# Cac buoc: setup (tao project/task/job demo), calib (task hieu chinh quy uoc cuboid), dryrun, qc, apply
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step calib
+# Cac buoc: setup (tao project/task/job demo), calib (task hieu chinh quy uoc cuboid).
+# Chay QC tren job demo: bam QC trong CVAT (extension), hoac python -m cuboidqc.cvat.gate --job <so job> --meta data\demo_data\meta.json (chi doc).
 # Duong dan mac dinh (data\demo_data, configs\profile.json, data\logs) lay tu cuboidqc\paths.py.
 param(
-    [string]$Step = 'qc',      # mot hoac nhieu buoc cach nhau bang dau phay, vd. calib,qc
+    [string]$Step = 'setup',   # mot hoac nhieu buoc cach nhau bang dau phay, vd. setup,calib
     [switch]$Recreate
 )
 $ErrorActionPreference = 'Stop'
-$valid = @('setup', 'calib', 'qc', 'dryrun', 'apply')
+$valid = @('setup', 'calib')
 $steps = @($Step -split '[,\s]+' | Where-Object { $_ })
 foreach ($s in $steps) {
     if ($valid -notcontains $s) { throw "Buoc khong hop le: '$s'. Hop le: $($valid -join ', ')" }
@@ -39,14 +40,11 @@ try {
     $i = 0
     foreach ($s in $steps) {
         $i++
-        $log = "$logs\demo_{0}_{1}.log" -f $i, $s     # moi buoc mot log rieng (khong ghi de khi lap lai buoc qc)
+        $log = "$logs\demo_{0}_{1}.log" -f $i, $s     # moi buoc mot log rieng
         Write-Host "=== $s ==="
         switch ($s) {
             'setup'  { $a = @('-m', 'cuboidqc.cvat.setup'); if ($Recreate) { $a += '--recreate' }; python @a 2>&1 | Tee-Object -FilePath $log }
             'calib'  { python -m cuboidqc.cvat.calibrate 2>&1 | Tee-Object -FilePath $log }
-            'dryrun' { python -m cuboidqc.cvat.runner --dry-run --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
-            'qc'     { python -m cuboidqc.cvat.runner --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
-            'apply'  { python -m cuboidqc.cvat.runner --apply --profile configs\profile_nuscenes.json 2>&1 | Tee-Object -FilePath $log }
         }
     }
 }

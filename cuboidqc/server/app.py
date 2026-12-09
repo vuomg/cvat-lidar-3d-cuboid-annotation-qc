@@ -10,8 +10,8 @@ API (tat ca tru /health can header X-QC-Token; /rules: luat dang ap dung, chi do
   GET  /health                      -> {ok, version, auth, coords, ...}
   GET  /frames?job=KEY              -> {have: {"<idx>": so_byte_pcd}}      (frame da co trong cache)
   PUT  /frames/<idx>?job=KEY        body = file .pcd goc                    (nap point cloud)
-  POST /qc                          body = JSON {job, annotations, labels, frame_names, apply, apply_policy}
-         -> {summary, items, plan, stats, warnings, missing_frames}
+  POST /qc                          body = JSON {job, annotations, labels, frame_names}
+         -> {summary, items, warnings, missing_frames}   (chi doc: khong ghi gi vao CVAT)
 """
 import argparse
 import hmac
@@ -158,9 +158,6 @@ class QcService:
         annotations = req["annotations"]
         labels = req["labels"]
         names = req.get("frame_names") or []
-        policy = req.get("apply_policy", "conservative")
-        if policy not in ("conservative", "all"):
-            raise ValueError("apply_policy khong hop le: %r" % policy)
 
         needed = self.needed_frames(annotations)
         missing = [i for i in needed if self.cache.get(job, i) is None]
@@ -168,15 +165,11 @@ class QcService:
             return {"missing_frames": missing}
 
         label_ids = {l["name"]: l["id"] for l in labels}
-        attr_ids = {(l["name"], a["name"]): a["id"] for l in labels for a in l.get("attributes", [])}
         id2label = {v: k for k, v in label_ids.items()}
         frames = self.build_frames(names)
         result = cq.analyze_job(annotations, id2label, frames, lambda i: self.cache.get(job, i), self.profile,
                                 convention=self.convention())
         flagged = cq.summarize(result)
-        apply = bool(req.get("apply"))
-        plan = cq.plan_writeback(annotations, result, label_ids, attr_ids, apply=apply, apply_policy=policy,
-                                 note_tag=" [luat %s:%s%s]" % (self.preset_id or "tuy-chinh", self.ruleset.rules_id(), "*" if self.ruleset.modified else ""))
 
         refs, sugg = result["job"]["refs"], result["sugg"]
         anns_by_tok = {a["token"]: a for a in result["job"]["anns"]}
@@ -192,8 +185,7 @@ class QcService:
                     "pos": [round(t[0], 1), round(t[1], 1), round(t[2], 1)],
                     "dist": round((t[0] ** 2 + t[1] ** 2) ** 0.5, 1)}
             if fx:
-                item["fix"] = {"kind": fx["kind"], "text": fx["text"], "has_box": bool(fx.get("box")),
-                               "auto": bool(fx.get("box")) and cq._fix_allowed(policy, fx, info)}
+                item["fix"] = {"kind": fx["kind"], "text": fx["text"], "has_box": bool(fx.get("box"))}
             items.append(item)
         items.sort(key=lambda it: (cq.SEV_ORDER[it["severity"]], it["frame"], it["token"]))
 
@@ -218,7 +210,7 @@ class QcService:
             "summary": {"cuboids": len(result["job"]["anns"]), "flagged": len(items),
                         "by_issue": dict(Counter(i for it in items for i in it["issues"])),
                         "by_severity": dict(Counter(it["severity"] for it in items))},
-            "items": items, "plan": plan, "stats": plan["stats"], "warnings": warnings,
+            "items": items, "warnings": warnings,
             "missing_frames": [],
         }
 
@@ -416,7 +408,7 @@ def serve(service, token, host="127.0.0.1", port=1836, allow_origins=(), quiet=F
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--preset", default=None, help="bo luat dat ten trong configs/presets (mac dinh guideline_v1); chon lai duoc trong extension")
+    ap.add_argument("--preset", default=None, help="bo luat dat ten trong configs/presets (mac dinh n2_04c); chon lai duoc trong extension")
     ap.add_argument("--profile", default=None, help="profile tham chieu (qcprofile.py); neu co thi bo qua --preset")
     ap.add_argument("--config", help="file JSON ghi de nguong (vd configs/config_nuscenes.json); mac dinh: nguong theo guideline")
     ap.add_argument("--meta", help="meta.json (ego pose theo ten frame) de kiem tra huong, tuy chon")

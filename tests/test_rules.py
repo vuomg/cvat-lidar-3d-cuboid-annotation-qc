@@ -204,8 +204,6 @@ class TestServiceRun(Restore):
         svc.ruleset.set({}, ["TRACK_SIZE_DRIFT", "BAD_SIZE"], save=False)
         res = self.qc_run(svc)
         self.assertEqual(res["items"], [])
-        self.assertEqual(res["stats"]["suggestions"], 0)                    # goi y cua checker da tat cung mat
-        self.assertNotIn("QC_SUGGESTION", json.dumps(res["plan"]["create"]))
 
     def test_job_without_ego_pose_never_flags_heading_or_motion(self):
         """Loi that tren job CVAT khong co ego pose: toa do ego khien moi xe 'chay nguoc' (56 co HEADING_REVERSED gia)."""
@@ -233,24 +231,6 @@ class TestServiceRun(Restore):
         a = self.qc_run(svc)["rules_id"]
         svc.ruleset.set({}, ["TRACK_SIZE_DRIFT"], save=False)
         self.assertNotEqual(a, self.qc_run(svc)["rules_id"])
-
-    def test_flag_note_carries_rules_tag(self):
-        svc = self.make()
-        res = self.qc_run(svc)
-        self.assertIn("[luat tuy-chinh:%s]" % svc.ruleset.rules_id(), json.dumps(res["plan"]["update"], ensure_ascii=False))
-        svc.ruleset.set({"YAW_JUMP_DEG": 45}, [], save=False)
-        res = self.qc_run(svc)
-        self.assertIn("[luat tuy-chinh:%s*]" % svc.ruleset.rules_id(), json.dumps(res["plan"]["update"], ensure_ascii=False))   # dau * = luat da chinh
-
-    def test_note_stays_within_1000_chars(self):
-        svc = self.make()
-        res = self.qc_run(svc)
-        for body in (res["plan"]["update"],):
-            for t in body.get("tracks", []):
-                for s in t["shapes"]:
-                    for a in s.get("attributes", []):
-                        self.assertLessEqual(len(str(a["value"])), 1000)
-
 
 class TestHttpRules(ServerCase, Restore):
     def test_put_requires_token(self):
@@ -471,14 +451,6 @@ class TestPresets(Restore):
         for c in qs.describe_rules(svc)["checks"]:
             self.assertEqual(c["source"], rl.CHECK_SOURCE[c["id"]])
             self.assertTrue(c["source_label"])
-
-    def test_note_tag_carries_preset_id(self):
-        svc = qs.QcService(None, preset="guideline_v1")
-        for n in range(3):
-            svc.cache.put("j", n, 10, pts(n))
-        res = svc.run({"job": "j", "annotations": json.loads(json.dumps(ANN)), "labels": LABELS, "frame_names": ["a", "b", "c"]})
-        self.assertIn("[luat guideline_v1:%s]" % svc.ruleset.rules_id(), json.dumps(res["plan"]["update"], ensure_ascii=False))
-
 
 class TestGuidelineFile(unittest.TestCase):
     def test_file_matches_module_and_covers_8_classes(self):

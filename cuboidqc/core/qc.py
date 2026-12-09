@@ -750,7 +750,7 @@ def run(root, version, out_path, quiet=False, ctx_out=None, points_root=None, us
         for (issue, sev), c in sorted(Counter((r[3], r[4]) for r in rows).items()):
             print("  %-14s %-8s %d" % (issue, sev, c))
         print("Bao cao        : %s" % out_path)
-    if ctx_out is not None:   # du lieu trung gian cho fixes.py / viewer.py
+    if ctx_out is not None:   # du lieu trung gian cho fixes.py
         ctx_out.update(ctx)
     return rows
 

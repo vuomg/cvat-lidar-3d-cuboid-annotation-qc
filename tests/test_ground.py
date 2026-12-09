@@ -157,7 +157,6 @@ class TestIntegration(Restore):
         it = next(i for i in res["items"] if "BOX_GROUND" in i["issues"])
         self.assertEqual(it["severity"], "ERROR")
         self.assertIn("Hạ box", it["fix"]["text"])
-        self.assertFalse(it["fix"]["auto"])                                 # chi la goi y, khong bao gio tu ap dung
 
     def test_box_on_the_ground_is_quiet(self):
         self.assertNotIn("BOX_GROUND", self.issues(self._run(GZ)))

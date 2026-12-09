@@ -5,10 +5,15 @@
 > extension. Developed and tested on nuScenes (project N2-04C: *QC cuboid 3D*).
 > Keywords: CVAT, LiDAR, point cloud, 3D cuboid, annotation quality, label error detection, nuScenes.
 
-Công cụ kiểm tra chất lượng nhãn **cuboid 3D** trên point cloud LiDAR: tìm box sai hướng, sai kích thước, lệch vị trí, trùng
-nhau hoặc quá ít điểm, gợi ý sửa, và dùng trực tiếp trong CVAT (nút **QC** do extension thêm vào trang job).
+Công cụ kiểm tra chất lượng nhãn **cuboid 3D** trên point cloud LiDAR: tìm box sai hướng, sai kích thước, chồng nhau hoặc quá ít
+điểm, gợi ý sửa, và dùng trực tiếp trong CVAT (nút **QC** do extension thêm vào trang job). Tool **chỉ đánh dấu và gợi ý**, không ghi gì vào job:
+người làm tự sửa trong CVAT.
 
-**Cài đặt và chạy:** xem [`SETUP.md`](SETUP.md). **Guideline:** [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md). **Trạng thái:** chạy được từ đầu đến cuối trên CVAT 2.81.1 và nuScenes Mini;
+**Phạm vi dữ liệu: nuScenes.** Mọi số đo, ngưỡng mặc định (`configs/profile_nuscenes.json`, `config_nuscenes.json`), dữ liệu demo và pilot đều
+dựng từ **nuScenes v1.0-mini** (8 class quy về taxonomy của guideline, ego pose có sẵn). Dữ liệu khác (ví dụ VinFast) chỉ là tùy chọn
+ngoài phạm vi đề, chưa được đo.
+
+**Cài đặt và chạy:** xem [`SETUP.md`](SETUP.md). **Guideline:** [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md) (đối chiếu với guideline V1), [`docs/GUIDELINE_PILOT.md`](docs/GUIDELINE_PILOT.md) (guideline dùng trong pilot). **Trạng thái:** chạy được từ đầu đến cuối trên CVAT 2.81.1 và nuScenes Mini;
 chưa có pilot với annotator thật (xem [Giới hạn](#giới-hạn-quan-trọng)).
 
 ## Đúng yêu cầu đề tài N2-04C
@@ -27,7 +32,9 @@ bật đúng bốn kiểm tra đó:
 Các kiểm tra còn lại bên dưới (`BOX_OFFSET`, khóa kích thước theo track, yaw nhảy, phạm vi, che quá lâu, đáy chạm đất, vận tốc) là **phần mở rộng**,
 tắt sẵn trong bộ mặc định và bật thêm được trong form "Luật đang áp dụng". Bộ `guideline_v1` / `guideline_plus` (bảng kích thước theo guideline docx)
 và hệ trục riêng của dữ liệu VinFast là **tùy chọn ngoài phạm vi của đề**; việc xử lý dữ liệu VinFast do nhóm làm riêng.
-Hai chỉ số của đề (vòng bị trả lại, IoU 3D) cần pilot thật theo [`docs/PILOT.md`](docs/PILOT.md); đã có bộ công cụ **pilot nhỏ** ([`docs/PILOT_MINI.md`](docs/PILOT_MINI.md): 2 người, 6 cảnh, reviewer tự động); **chưa có số đo thật** cho đến khi nhóm chạy pilot.
+Hai chỉ số của đề (vòng bị trả lại, IoU 3D) đo bằng **pilot nhỏ** ([`docs/PILOT_MINI.md`](docs/PILOT_MINI.md): 4 người, 8 cảnh nuScenes có lỗi chèn, 16 task,
+reviewer tự động; mỗi người chạy CVAT trên máy mình). Cách chạy: [`docs/HUONG_DAN_PILOT.md`](docs/HUONG_DAN_PILOT.md) (người chạy pilot),
+[`docs/HUONG_DAN_THANH_VIEN.md`](docs/HUONG_DAN_THANH_VIEN.md) (người làm task). **Chưa có số đo thật** cho đến khi nhóm chạy pilot.
 
 ## Các checker
 
@@ -43,7 +50,8 @@ Mỗi cờ có mức `ERROR` / `WARNING`, ghi chú lý do và (nếu có) **gợ
 của class, dịch box.
 
 ### Luật theo guideline gán nhãn (3D Cuboid Annotation Guideline V1)
-Mặc định tool theo guideline của nhóm; đối chiếu từng hạng mục reviewer trong [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md).
+Không thuộc bộ mặc định `n2_04c`: các luật này nằm trong bộ `guideline_v1` / `guideline_plus` (chọn trong extension hoặc `--preset`).
+Đối chiếu từng hạng mục reviewer trong [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md).
 
 | Issue | Luật guideline | Phát hiện |
 |---|---|---|
@@ -75,19 +83,17 @@ flowchart LR
 ```
 
 ### 2. Pipeline kỹ thuật của tool
-Từ nhãn và point cloud đến cờ, gợi ý sửa, và quyết định của người. Quyết định "báo nhầm" quay lại để đo precision thật.
+Từ nhãn và point cloud đến cờ, gợi ý sửa, và quyết định của người. Log "báo nhầm" quay lại để xem rule nào hay cờ sai (`usage_report`).
 
 ```mermaid
 flowchart TB
     N["nuScenes<br/>JSON + .pcd.bin"] --> P
     V["Job CVAT 3D<br/>nhãn + .pcd"] --> P
     P["Chuẩn hóa + đặc trưng<br/>số điểm, vận tốc, IoU 3D"]
-    P --> C["5 checker<br/>ERROR / WARNING / INFO"]
+    P --> C["4 checker của đề<br/>+ checker mở rộng (tắt sẵn)<br/>ERROR / WARNING / INFO"]
     C --> X["Gợi ý sửa<br/>hướng, kích thước, dịch box"]
-    X --> VW["Viewer HTML"]
-    X --> EXT["Extension CVAT"]
-    VW --> H{"Người<br/>quyết định"}
-    EXT --> H
+    X --> EXT["Extension CVAT<br/>(hoặc gate: báo cáo HTML)"]
+    EXT --> H{"Người<br/>quyết định"}
     H -->|"Đúng lỗi"| FIX["Sửa trong CVAT,<br/>rồi QC lại"]
     H -->|"Báo nhầm"| DEC["Log báo nhầm (CSV)<br/>gửi lead, phân tích"]
 ```
@@ -102,7 +108,7 @@ flowchart LR
         EX["Extension<br/>content script + service worker"]
         CV --- EX
     end
-    SV["Server QC local<br/>127.0.0.1:1836, có token"]
+    SV["Server QC local<br/>127.0.0.1:1836<br/>(mặc định không cần token)"]
     CS["CVAT server<br/>localhost:8080"]
     EX -->|"đọc nhãn và point cloud<br/>(phiên đăng nhập của bạn)"| CS
     EX -->|"nhãn + point cloud"| SV
@@ -119,11 +125,7 @@ flowchart LR
     I --> Q1["Chạy QC"]
     Q1 --> RC["Recall theo loại<br/>và mức lỗi"]
     Q0 --> PR["Cờ trên nhãn gốc<br/>= cận dưới của precision"]
-    Q1 --> AP["Áp dụng gợi ý"]
-    AP --> IOU["IoU 3D, sai số góc<br/>so với box gốc"]
-    AP --> LOOP["Mô phỏng qc, apply, qc<br/>trên 7 scene: có làm hỏng<br/>nhãn đúng không"]
-    RC --> PL["Pilot: số vòng trả lại và IoU 3D<br/>(mô phỏng, rồi người thật)"]
-    IOU --> PL
+    RC --> PL["Pilot: số vòng trả lại và IoU 3D<br/>(làm tay so với có tool)"]
 ```
 
 Quy trình QC (gate sau khi nộp, trước reviewer): [`docs/QUY_TRINH.md`](docs/QUY_TRINH.md).
@@ -135,15 +137,16 @@ cvat-lidar-3d-cuboid-annotation-qc/
 ├── cuboidqc/                  # package Python
 │   ├── paths.py               # mọi đường dẫn mặc định ở một chỗ
 │   ├── core/                  # qc (checker), boxfit, fixes, lidar, pcdio, qcprofile
-│   ├── cvat/                  # adapter, client REST, runner (QC trên job), setup, demo, calibrate
+│   ├── cvat/                  # adapter, client REST, runner (phân tích một job, chỉ đọc), gate, setup, demo, calibrate
 │   ├── server/app.py          # server QC local cho extension
-│   ├── evaluation/            # đánh giá, quét ngưỡng, mô phỏng và phân tích pilot
-│   └── viewer/                # viewer HTML tự đủ
+│   └── evaluation/            # đánh giá trên lỗi chèn, held-out, quét ngưỡng, bộ công cụ pilot
 ├── extension/                 # extension trình duyệt (Manifest V3) + test JS
-├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, run_server.py, make_synthetic.py
-├── configs/                   # profile.json (thống kê tham chiếu), config.json (ngưỡng)
-├── docs/                      # PILOT, CVAT_CALIBRATION, REFERENCES, reports/
-├── tests/                     # 323 test Python + kiểm tra đột biến
+├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, copy_token.ps1, run_server.py, make_synthetic.py
+├── configs/                   # presets/ (n2_04c mặc định, nuscenes, guideline_v1, guideline_plus), profile*.json (thống kê),
+│                              # config*.json (ngưỡng), guideline.json, pilot_plan.csv (kế hoạch pilot đã chốt)
+├── docs/                      # hướng dẫn pilot, guideline pilot, đối chiếu guideline, quy trình, reports/
+├── tests/                     # 428 test Python + kiểm tra đột biến (104 đột biến)
+├── Dockerfile, docker-compose.yml, docker-compose.pilot.yml   # server QC (bản pilot: bộ n2_04c + ego pose của cảnh)
 └── data/                      # sinh ra khi chạy (demo, log, báo cáo); không đưa vào git
 ```
 
@@ -156,8 +159,12 @@ pip install -r requirements.txt
 python -m cuboidqc.core.qc --dataroot <thư mục nuScenes> --version v1.0-mini
 
 # 2) Trong CVAT: chạy server QC bằng Docker, nạp thư mục extension vào Chrome/Edge, bấm QC trong job
-docker compose up -d --build
-docker compose logs qc-server        # lấy token để dán vào extension
+docker compose up -d --build        # chỉ mở ở 127.0.0.1:1836, mặc định không cần token
+
+# 3) Pilot: người chạy tạo gói cho từng người, thành viên làm trên CVAT của mình, rồi gom kết quả
+python -m cuboidqc.evaluation.pilot_kit bundle --annotator A1 --plan configs/pilot_plan.csv
+python -m cuboidqc.evaluation.pilot_kit merge data/ketqua_A1.zip data/ketqua_A2.zip ...
+python -m cuboidqc.evaluation.pilot_kit report --plan configs/pilot_plan.csv
 ```
 
 Chi tiết từng bước, cách nạp extension và xử lý sự cố: [`SETUP.md`](SETUP.md). Cách dùng extension và danh sách kiểm tra thủ công:
@@ -165,9 +172,10 @@ Chi tiết từng bước, cách nạp extension và xử lý sự cố: [`SETUP
 
 ## Kết quả đã đo (và độ tin cậy)
 
-> Các con số dưới đây đo **trước khi chuyển sang luật guideline**, với quy ước nuScenes. Muốn tái lập: thêm
-> `--config configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box). Mặc định mới (theo guideline) cờ `BAD_SIZE` trên
-> nhãn nuScenes nhiều hơn rõ rệt (693 → 2598 dòng), vì nuScenes không gán nhãn theo guideline này; xem `docs/GUIDELINE_COVERAGE.md`.
+> Các con số dưới đây đo với quy ước nuScenes (`--config configs/config_nuscenes.json`: kích thước theo thống kê nuScenes, người và xe là hai box),
+> cùng cấu hình mà bộ mặc định `n2_04c` dùng, nhưng **trước** một số thay đổi ngưỡng sau đó (ví dụ ngưỡng ít điểm LiDAR 0,05 của `n2_04c`), nên chưa tính lại.
+> Với bộ `guideline_v1`, cờ `BAD_SIZE` trên nhãn nuScenes nhiều hơn rõ rệt (693 → 2598 dòng), vì nuScenes không gán nhãn theo guideline này;
+> xem `docs/GUIDELINE_COVERAGE.md`.
 
 Mọi con số dưới đây đo trên **lỗi tự chèn vào nhãn nuScenes Mini** (nhãn người, nhưng không có nhãn "box nào là lỗi"), nên
 độ chính xác thật (precision) **chưa biết**; precision nêu là **cận dưới** (mọi cờ trên nhãn gốc đều tính là báo nhầm).
@@ -182,12 +190,12 @@ Mọi con số dưới đây đo trên **lỗi tự chèn vào nhãn nuScenes Mi
 
 Báo cáo đầy đủ: [`docs/reports/`](docs/reports/).
 
-**Trên CVAT thật** (scene-0553, 1.142 cuboid, 9 lỗi chèn): bắt **9/9**, 27 cuboid bị cờ, IoU 3D của các box lỗi **0,12 → 0,89**
-sau khi áp dụng gợi ý.
+**Trên CVAT thật** (scene-0553, 1.142 cuboid, 9 lỗi chèn): bắt **9/9**, 27 cuboid bị cờ; IoU 3D của các box lỗi **0,12 → 0,89**
+khi áp dụng gợi ý (đo bằng chức năng tự áp dụng, nay đã bỏ).
 
-**Phát hiện quan trọng: không nên tự áp dụng mọi gợi ý.** Tự áp dụng gợi ý dịch box làm hỏng nhãn đúng (118 mẫu trên nhãn
-đúng, chỉ 5% còn gần nhãn gốc). Trên 7 scene nuScenes, chính sách `conservative` (mặc định: chỉ lật hướng khi `ERROR` và sửa
-kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 4–75 box mỗi scene. Lỗi lệch vị trí vì vậy luôn để người quyết định.
+**Vì sao tool không tự sửa.** Khi còn chức năng tự áp dụng, gợi ý dịch box làm hỏng nhãn đúng (118 mẫu trên nhãn đúng, chỉ 5% còn gần
+nhãn gốc); trên 7 scene nuScenes, áp dụng mọi gợi ý làm hỏng 4–75 box đúng mỗi scene. Vì vậy chức năng này đã bị bỏ: tool chỉ đánh dấu và gợi ý,
+người làm quyết định và tự sửa.
 
 ## Giới hạn quan trọng
 - **Chưa có người thật dùng**: không biết cờ nào là lỗi thật của nhãn; chưa có pilot với annotator và reviewer.
@@ -203,7 +211,9 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 - Lỗi lệch vị trí và ít điểm LiDAR có precision thấp (27–31%): nhiều cờ là nhiễu.
 - Kiểm tra hướng ngược cần **ego pose** (không có trong CVAT thô); hướng "phía trước" giả định là +x.
 - Chỉ thử trên nuScenes Mini, CVAT 2.81.1; extension trên CVAT thật chưa kiểm hết (xem [`extension/README.md`](extension/README.md)).
-- Mô phỏng pilot ([`docs/PILOT.md`](docs/PILOT.md)) dựa trên giả định, không phải thực nghiệm.
+- Mô phỏng pilot trong [`docs/reports/`](docs/reports/) dựa trên giả định, không phải thực nghiệm.
+- Pilot nhỏ: người làm là nhóm tác giả và biết trước các loại lỗi; reviewer chấm tự động theo nhãn nuScenes (khác quy ước guideline V1);
+  đáp án (`injected.key`) nằm trên máy người làm và chỉ bị làm rối, không mã hóa; ngưỡng ít điểm LiDAR chọn trên chính 8 cảnh pilot.
 
 ## Tài liệu
 | File | Nội dung |
@@ -212,17 +222,19 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 | [`extension/README.md`](extension/README.md) | Cách dùng extension, bảo mật, giới hạn, danh sách kiểm tra thủ công |
 | [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md) | Đối chiếu từng hạng mục reviewer của guideline với checker, quy ước đã suy ra cần xác nhận |
 | [`docs/QUY_TRINH.md`](docs/QUY_TRINH.md) | Quy trình QC trong dây chuyền gán nhãn |
-| [`docs/VOTE_MODEL.md`](docs/VOTE_MODEL.md) | So nhãn với dự đoán của một hay nhiều model (mở rộng, chưa chạy với model thật) |
 | [`docs/REFERENCES.md`](docs/REFERENCES.md) | Bài báo tham khảo, bài nào ảnh hưởng phần nào, đã áp dụng đến đâu |
 | [`docs/CVAT_CALIBRATION.md`](docs/CVAT_CALIBRATION.md) | Quy ước cuboid của CVAT (thứ tự scale, chiều quay) đã kiểm chứng |
-| [`docs/PILOT.md`](docs/PILOT.md) | Quy trình pilot với người thật và tiêu chí thành công |
+| [`docs/PILOT_MINI.md`](docs/PILOT_MINI.md) | Thiết kế pilot nhỏ (4 người, 8 cảnh, 16 task) và giới hạn |
+| [`docs/HUONG_DAN_PILOT.md`](docs/HUONG_DAN_PILOT.md) | Người chạy pilot: tạo gói cho từng người, gom kết quả, báo cáo |
+| [`docs/HUONG_DAN_THANH_VIEN.md`](docs/HUONG_DAN_THANH_VIEN.md) | Người làm task: từng bước từ `git clone` đến nộp và gửi kết quả |
+| [`docs/GUIDELINE_PILOT.md`](docs/GUIDELINE_PILOT.md) | Guideline dùng trong pilot: guideline V1 cộng các điểm khác do chấm theo nhãn nuScenes |
 | [`docs/reports/`](docs/reports/) | Báo cáo đánh giá, đo ảnh hưởng của gợi ý sửa, mô phỏng pilot |
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 492 test (hình học, checker, gợi ý sửa, CVAT, server)
-node --test extension/test/lib.test.js                           # 26 test JS (logic extension)
-python tests/mutation_check.py                                   # phá code có chủ đích: 42 đột biến, test phải bắt hết
+python -W error::ResourceWarning -m unittest discover -s tests   # 428 test (hình học, checker, gợi ý sửa, CVAT, server)
+node --test extension/test/lib.test.js extension/test/syntax.test.js   # 50 test JS (logic extension)
+python tests/mutation_check.py                                   # phá code có chủ đích: 104 đột biến, test phải bắt hết
 ```
 
 ## Giấy phép
