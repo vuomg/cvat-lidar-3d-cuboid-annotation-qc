@@ -626,5 +626,87 @@ class TestEndToEnd(unittest.TestCase):
             pk.cmd_review(R, client=FakeCvat())
 
 
+class TestMultiMachine(unittest.TestCase):
+    """Moi nguoi chay CVAT tren may minh: goi rieng (bundle), goi ket qua (pack), gop ve mot cho (merge)."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = self.tmp.name
+        self.src = {s: os.path.join(root, "src", "demo_scene-" + s) for s in ("0001", "0002")}
+        self.inj = {s: make_scene(d)[1] for s, d in self.src.items()}
+        self._old = (pk.PILOT_DIR, pk.scene_dir)
+        pk.PILOT_DIR = type(pk.PILOT_DIR)(os.path.join(root, "pilot"))
+        pk.scene_dir = lambda sc: self.src[sc.replace("scene-", "")]
+        self.addCleanup(lambda: (setattr(pk, "PILOT_DIR", self._old[0]), setattr(pk, "scene_dir", self._old[1])))
+        self.plan = os.path.join(root, "plan.csv")
+        pk.write_csv(self.plan, pk.PLAN_COLS, [
+            {"task": "p|scene-0001|A1|baseline", "scene": "scene-0001", "annotator": "A1", "group": "baseline"},
+            {"task": "p|scene-0002|A1|tool", "scene": "scene-0002", "annotator": "A1", "group": "tool"},
+            {"task": "p|scene-0001|A2|tool", "scene": "scene-0001", "annotator": "A2", "group": "tool"}])
+
+    def bundle(self, who):
+        class A:
+            annotator, plan, out = who, self.plan, os.path.join(self.tmp.name, "out")
+        return pk.cmd_bundle(A)
+
+    def test_bundle_has_only_own_scenes_and_plan_and_hides_the_answer_key(self):
+        z = zipfile.ZipFile(self.bundle("A1"))
+        names = z.namelist()
+        self.assertIn("data/demo_scene-0001/annotations.json", names)
+        self.assertIn("data/demo_scene-0002/frames/f0.pcd", names)
+        self.assertFalse([n for n in names if n.endswith("injected.json")])      # khong de dap an dang doc duoc
+        self.assertIn("data/demo_scene-0002/injected.key", names)
+        self.assertNotIn(b"BAD_SIZE", z.read("data/demo_scene-0002/injected.key"))
+        rows = list(csv.DictReader(io.StringIO(z.read("data/pilot_plan_A1.csv").decode("utf-8-sig"))))
+        self.assertEqual([r["annotator"] for r in rows], ["A1", "A1"])            # chi task cua A1
+        dest = os.path.join(self.tmp.name, "may_A1")
+        z.extractall(dest)
+        neutral, injected = pk.load_scene(os.path.join(dest, "data", "demo_scene-0002"))
+        self.assertEqual(injected, self.inj["0002"])                              # reviewer van doc duoc dap an
+        self.assertEqual(len(neutral["tracks"]), 4)
+
+    def test_bundle_only_ships_scenes_of_that_person(self):
+        names = zipfile.ZipFile(self.bundle("A2")).namelist()
+        self.assertTrue([n for n in names if "demo_scene-0001" in n])
+        self.assertFalse([n for n in names if "demo_scene-0002" in n])
+
+    def test_bundle_unknown_annotator_exits(self):
+        with self.assertRaises(SystemExit):
+            self.bundle("A9")
+
+    def write_results(self, started, rounds):
+        pk.PILOT_DIR.mkdir(parents=True, exist_ok=True)
+        with open(str(pk.PILOT_DIR / "started.json"), "w", encoding="utf-8") as f:
+            json.dump(started, f)
+        pk.write_csv(str(pk.PILOT_DIR / "rounds.csv"), pk.ROUND_COLS, rounds)
+
+    def rnd(self, task, n, ok):
+        return {"task": task, "round": n, "accepted": ok, "iou3d_mean": 0.9, "iou_err": 0.5, "unresolved": 0 if ok else 2,
+                "miss_rule": 0, "miss_other": 0, "damaged": 0, "time": 100 + n}
+
+    def test_pack_then_merge_collects_results_from_every_machine(self):
+        a1 = os.path.join(self.tmp.name, "kq_A1.zip"); a2 = os.path.join(self.tmp.name, "kq_A2.zip")
+        self.write_results({"t1": 10.0}, [self.rnd("t1", 1, 0), self.rnd("t1", 2, 1)])
+        pk.cmd_pack(type("A", (), {"out": a1}))
+        self.write_results({"t2": 20.0}, [self.rnd("t2", 1, 1)])
+        pk.cmd_pack(type("A", (), {"out": a2}))
+        self.write_results({}, [])                                               # may nguoi chay pilot: chua co gi
+        m = type("A", (), {"sources": [a1, a2]})
+        pk.cmd_merge(m)
+        pk.cmd_merge(m)                                                          # gop lai lan nua khong nhan doi
+        started = json.load(open(str(pk.PILOT_DIR / "started.json"), encoding="utf-8"))
+        rounds = pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))
+        self.assertEqual(started, {"t1": 10.0, "t2": 20.0})
+        self.assertEqual(sorted((r["task"], r["round"]) for r in rounds), [("t1", "1"), ("t1", "2"), ("t2", "1")])
+
+    def test_merge_refuses_conflicting_results(self):
+        a1 = os.path.join(self.tmp.name, "kq.zip")
+        self.write_results({"t1": 10.0}, [self.rnd("t1", 1, 0)])
+        pk.cmd_pack(type("A", (), {"out": a1}))
+        self.write_results({"t1": 99.0}, [self.rnd("t1", 1, 0)])                 # cung task, gio bat dau khac
+        with self.assertRaises(SystemExit):
+            pk.cmd_merge(type("A", (), {"sources": [a1]}))
+
+
 if __name__ == "__main__":
     unittest.main()

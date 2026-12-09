@@ -24,13 +24,17 @@ va toi luc xong; quen `start` thi task thieu thoi gian (report se canh bao).
 GIOI HAN (phai noi ro khi bao cao): loi la loi CHEN, khong phai loi tu nhien; reviewer la tu dong; mau rat nho; moi canh duoc lam boi hai nguoi khac nhau.
 """
 import argparse
+import base64
 import csv
 import glob
+import io
 import json
 import math
 import os
 import random
 import time
+import zipfile
+import zlib
 from collections import defaultdict
 
 from cuboidqc import paths
@@ -116,11 +120,24 @@ def load_scene(scene_dir):
     with open(os.path.join(scene_dir, "annotations.json"), encoding="utf-8") as f:
         neutral = json.load(f)
     inj_path = os.path.join(scene_dir, "injected.json")
+    key_path = os.path.join(scene_dir, "injected.key")
     injected = []
     if os.path.exists(inj_path):
         with open(inj_path, encoding="utf-8") as f:
             injected = json.load(f)
+    elif os.path.exists(key_path):                           # goi cua thanh vien: dap an duoc lam roi (xem cmd_bundle)
+        with open(key_path, "rb") as f:
+            injected = json.loads(_unhide(f.read()))
     return neutral, injected
+
+
+def _hide(data):
+    """Lam roi so ghi loi chen de khong doc luot duoc. KHONG phai ma hoa: ai co y van giai duoc."""
+    return base64.b64encode(zlib.compress(data, 9)[::-1])
+
+
+def _unhide(blob):
+    return zlib.decompress(base64.b64decode(blob)[::-1]).decode("utf-8")
 
 
 def frame_prefix(scene):
@@ -531,6 +548,83 @@ def cmd_qctime(a, client=None):
     return rows
 
 
+def cmd_bundle(a):
+    """Goi cho mot nguoi chay CVAT tren may minh: canh cua ho + ke hoach rieng (data/pilot_plan_<nguoi>.csv).
+    So ghi loi chen duoc lam roi (injected.key) de khong lo vi tri loi khi mo thu muc. Giai nen vao thu muc goc repo."""
+    rows = [r for r in read_csv(plan_file(a)) if r["annotator"] == a.annotator]
+    if not rows:
+        raise SystemExit("Khong co task nao cua %s trong %s" % (a.annotator, plan_file(a)))
+    out_dir = a.out or str(paths.DATA / "bundles")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, "pilot_%s.zip" % a.annotator)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=PLAN_COLS, lineterminator="\n")
+    w.writeheader(); w.writerows({k: r[k] for k in PLAN_COLS} for r in rows)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("data/pilot_plan_%s.csv" % a.annotator, buf.getvalue())
+        for scene in sorted({r["scene"] for r in rows}):
+            src = scene_dir(scene)
+            base = "data/" + scene.replace("scene-", "demo_scene-", 1)
+            for dirpath, _dirs, files in os.walk(src):
+                for name in sorted(files):
+                    full = os.path.join(dirpath, name)
+                    rel = os.path.relpath(full, src).replace(os.sep, "/")
+                    if rel == "injected.json":
+                        with open(full, "rb") as f:
+                            z.writestr(base + "/injected.key", _hide(f.read()))
+                    else:
+                        z.write(full, base + "/" + rel)
+    print("Da goi %s: %d task, %d canh -> %s" % (a.annotator, len(rows), len({r["scene"] for r in rows}), out))
+    return out
+
+
+RESULT_FILES = ("started.json", "rounds.csv")
+
+
+def cmd_pack(a):
+    """Goi ket qua tren may thanh vien (gio bat dau + cac lan nop) de gui cho nguoi chay pilot."""
+    out = a.out or str(paths.DATA / "ketqua_pilot.zip")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in RESULT_FILES:
+            p = str(PILOT_DIR / name)
+            if os.path.exists(p):
+                z.write(p, name)
+    print("Da goi ket qua ->", out)
+    return out
+
+
+def _read_result(src, name):
+    if zipfile.is_zipfile(src):
+        with zipfile.ZipFile(src) as z:
+            return z.read(name).decode("utf-8-sig") if name in z.namelist() else None
+    p = os.path.join(src, name)
+    return open(p, encoding="utf-8-sig").read() if os.path.exists(p) else None
+
+
+def cmd_merge(a):
+    """Gop ket qua tu nhieu may (file zip cua `pack` hoac thu muc) vao PILOT_DIR. Chay lai an toan; mau thuan thi dung lai."""
+    sp, rp = str(PILOT_DIR / "started.json"), str(PILOT_DIR / "rounds.csv")
+    started = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    rounds = {(r["task"], r["round"]): r for r in read_csv(rp)}
+    for src in a.sources:
+        txt = _read_result(src, "started.json")
+        for task, t in (json.loads(txt) if txt else {}).items():
+            if task in started and float(started[task]) != float(t):
+                raise SystemExit("Mau thuan gio bat dau cua %s (%s): khong gop." % (task, src))
+            started[task] = t
+        txt = _read_result(src, "rounds.csv")
+        for r in (csv.DictReader(io.StringIO(txt)) if txt else []):
+            k = (r["task"], r["round"])
+            if k in rounds and rounds[k] != r:
+                raise SystemExit("Mau thuan vong %s cua %s (%s): khong gop." % (k[1], k[0], src))
+            rounds[k] = r
+    os.makedirs(str(PILOT_DIR), exist_ok=True)
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(started, f, ensure_ascii=False, indent=1)
+    write_csv(rp, ROUND_COLS, sorted(rounds.values(), key=lambda r: (r["task"], int(r["round"]))))
+    print("Da gop %d nguon: %d task co gio bat dau, %d lan nop" % (len(a.sources), len(started), len(rounds)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -546,8 +640,13 @@ def main():
         q = sub.add_parser(name)
         q.add_argument("--task", required=True)
     sub.add_parser("qctime").add_argument("--task", help="mot task (mac dinh: moi task trong tasks.json)")
+    b = sub.add_parser("bundle", help="goi canh + ke hoach rieng cho mot nguoi (chay CVAT tren may ho)")
+    b.add_argument("--annotator", required=True); b.add_argument("--plan"); b.add_argument("--out", help="thu muc (mac dinh data/bundles)")
+    sub.add_parser("pack", help="goi ket qua tren may thanh vien de gui lai").add_argument("--out", help="mac dinh data/ketqua_pilot.zip")
+    sub.add_parser("merge", help="gop ket qua tu cac may").add_argument("sources", nargs="+", help="file zip cua pack, hoac thu muc")
     a = ap.parse_args()
-    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "reset": cmd_reset, "report": cmd_report, "qctime": cmd_qctime}[a.cmd](a)
+    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "reset": cmd_reset, "report": cmd_report, "qctime": cmd_qctime,
+     "bundle": cmd_bundle, "pack": cmd_pack, "merge": cmd_merge}[a.cmd](a)
 
 
 if __name__ == "__main__":
