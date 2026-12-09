@@ -168,6 +168,51 @@
     return m;
   }
 
+  /**
+   * CVAT KHONG danh so lai sau khi xoa, nen ID tinh lai theo vi tri (uiIdMap) bi lech tu luc co box bi xoa. Giu ID cua luc mo trang (`base`);
+   * box moi (khong co trong base) duoc danh so tiep theo thu tu trong annotation (xap xi: CVAT cap ID tang dan khi tao).
+   */
+  function mergeUiIds(base, fresh) {
+    if (!base) return fresh;
+    let max = 0;
+    for (const k of ['track', 'shape']) for (const v of Object.values(base[k])) max = Math.max(max, v);
+    const out = { track: { ...base.track }, shape: { ...base.shape } };
+    const added = [];
+    for (const k of ['track', 'shape']) for (const [id, pos] of Object.entries(fresh[k])) if (out[k][id] === undefined) added.push([pos, k, id]);
+    added.sort((a, b) => a[0] - b[0]);
+    for (const [, k, id] of added) out[k][id] = ++max;
+    return out;
+  }
+
+  /** Tach cac muc cua box con ton tai tren CVAT (da luu) khoi cac muc cua box da bi xoa. */
+  function pruneItems(items, ann) {
+    const tracks = new Map((ann.tracks || []).map((t) => [t.id, t]));
+    const shapes = new Map((ann.shapes || []).map((s) => [s.id, s]));
+    const alive = (it) => {
+      if (it.kind === 'track') {
+        const t = tracks.get(it.track_id);
+        return !!t && (t.shapes || []).some((s) => s.frame === it.frame && !s.outside);
+      }
+      const s = shapes.get(it.shape_id);
+      return !!s && !s.outside;
+    };
+    const kept = [], removed = [];
+    for (const it of items) (alive(it) ? kept : removed).push(it);
+    return { kept, removed };
+  }
+
+  /** So co (theo loai) co o lan chay truoc ma lan chay nay khong con: da sua hoac da xoa. */
+  function resolvedByIssue(prev, now) {
+    const keys = (items) => {
+      const out = new Set();
+      for (const it of items) for (const n of it.notes || []) { const i = noteIssue(n); if (i) out.add(it.token + '|' + i); }
+      return out;
+    };
+    const still = keys(now), out = {};
+    for (const k of keys(prev)) if (!still.has(k)) { const i = k.split('|')[1]; out[i] = (out[i] || 0) + 1; }
+    return out;
+  }
+
   /** ID CVAT cua mot loi (item tu server); null neu khong tra duoc. */
   function uiIdOf(map, item) {
     if (!map) return null;
@@ -232,6 +277,15 @@
     if (s < 0.05) return '<0,1 s';
     if (s < 60) return (Math.round(s * 10) / 10).toFixed(1).replace('.', ',') + ' s';
     return `${Math.floor(s / 60)} ph ${Math.round(s % 60)} s`;
+  }
+
+  /** Nhat ky thao tac: moi su kien mot dong ({t, e, issue, label, frame, obj, n, s, d}); de phan tich sau (cuboidqc.evaluation.usage_report). */
+  function eventsCsv(info, events) {
+    const rows = [['time', 'job', 'event', 'issue', 'class', 'frame', 'object_id', 'n', 'seconds', 'detail', 'rules_id']];
+    for (const e of events) {
+      rows.push([new Date(e.t).toISOString(), info.jobId, e.e, e.issue, e.label, e.frame, e.obj, e.n, e.s, plainText(e.d), info.rulesId]);
+    }
+    return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
   }
 
   /** Cac co bi nguoi gan danh dau bao nham ('fp'), moi (box, loai co) mot lan. */
@@ -366,6 +420,6 @@
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, deviationOf, verdictJson, actionOf,
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, mergeUiIds, pruneItems, resolvedByIssue, eventsCsv, deviationOf, verdictJson, actionOf,
            commonIssues, footText, nextStep };
 });

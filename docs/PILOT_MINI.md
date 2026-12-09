@@ -49,6 +49,17 @@ Chạy lại từ đầu: đổi `--prefix` và xóa `data/pilot/rounds.csv`, `d
 Thời gian label của nhóm tool **đã gồm** thời gian chạy QC và xem cờ: đó chính là chi phí thật của việc dùng tool.
 Bấm giờ bằng tay nên sai số cỡ vài chục giây; đừng so sánh chênh lệch dưới 1 phút.
 
+## Nhật ký thao tác (tool yếu ở đâu)
+Extension ghi nhật ký trong trình duyệt: mỗi lần Chạy QC (thời gian, số cờ từng loại), cờ nào **đã biến mất sau khi sửa hoặc xóa**, cờ bị `Báo nhầm`,
+mục đã bấm xem, mục bị bỏ vì box đã xóa. Cuối buổi: `Log cho lead` > **`Lưu nhật ký`** được `nhat_ky_job<số>.csv`. Gom các file rồi:
+
+```powershell
+python -m cuboidqc.evaluation.usage_report nhat_ky_job*.csv --out data/pilot/usage_report.md
+```
+
+Bảng theo từng loại cờ: số cờ lần chạy đầu, tỉ lệ báo nhầm, tỉ lệ đã xử lý, số lần bấm xem, thời gian QC, kèm nhận xét gợi ý (rule báo nhầm nhiều, rule bị bỏ qua).
+Đây là **hành vi**, không phải độ chính xác: cờ không bị đánh dấu chưa chắc đúng, cờ biến mất chưa chắc đã sửa đúng.
+
 ## Mỗi người làm
 1. Mở đúng job của mình (xem `configs/pilot_plan.csv`). **Bấm giờ:** `pilot_kit start --task "<tên task>"`.
 2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, sửa box, cờ sai thì bấm `Báo nhầm`.

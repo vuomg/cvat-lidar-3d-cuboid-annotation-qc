@@ -338,6 +338,55 @@ test('verdictJson: moi (box, loai co) mot muc, co deviation, verdict null khi ch
   assert.equal(size.class, 'Car');
 });
 
+test('mergeUiIds: giu ID luc mo trang du da xoa box; box moi duoc danh so tiep', () => {
+  const base = L.uiIdMap({ shapes: [], tracks: [{ id: 10 }, { id: 11 }, { id: 12 }] });          // 1, 2, 3
+  const after = L.uiIdMap({ shapes: [], tracks: [{ id: 10 }, { id: 12 }] });                      // xoa track 11: theo vi tri se thanh 12 -> 2 (SAI)
+  assert.equal(after.track[12], 2);
+  const m = L.mergeUiIds(base, after);
+  assert.deepEqual([m.track[10], m.track[12]], [1, 3]);                                          // CVAT khong danh so lai
+  const grown = L.mergeUiIds(base, L.uiIdMap({ shapes: [], tracks: [{ id: 10 }, { id: 12 }, { id: 40 }] }));
+  assert.equal(grown.track[40], 4);
+  assert.deepEqual(L.mergeUiIds(null, after), after);
+});
+
+test('pruneItems: bo muc cua box da xoa tren CVAT (track mat, shape mat, hoac het o frame do)', () => {
+  const ann = { shapes: [{ id: 5, frame: 2, outside: false }], tracks: [
+    { id: 1, shapes: [{ frame: 0, outside: false }, { frame: 3, outside: false }] },
+    { id: 2, shapes: [{ frame: 3, outside: true }] }] };
+  const it = (token, kind, track_id, shape_id, frame) => ({ token, kind, track_id, shape_id, frame, issues: ['BAD_SIZE'], notes: [] });
+  const items = [it('a', 'track', 1, null, 3), it('b', 'track', 1, null, 4), it('c', 'track', 2, null, 3), it('d', 'track', 9, null, 3),
+                 it('e', 'shape', null, 5, 2), it('f', 'shape', null, 6, 2)];
+  const r = L.pruneItems(items, ann);
+  assert.deepEqual(r.kept.map((x) => x.token), ['a', 'e']);
+  assert.deepEqual(r.removed.map((x) => x.token), ['b', 'c', 'd', 'f']);
+});
+
+test('resolvedByIssue: co chay lai khong con nua = da xu ly (sua hoac xoa)', () => {
+  const mk = (token, ...issues) => ({ token, notes: issues.map((i) => i + ': x') });
+  const prev = [mk('a', 'BAD_SIZE', 'OVERLAP'), mk('b', 'BAD_SIZE'), mk('c', 'LOW_LIDAR_PTS')];
+  const now = [mk('a', 'OVERLAP')];
+  assert.deepEqual(L.resolvedByIssue(prev, now), { BAD_SIZE: 2, LOW_LIDAR_PTS: 1 });
+  assert.deepEqual(L.resolvedByIssue(prev, prev), {});
+  assert.deepEqual(L.resolvedByIssue([], now), {});
+});
+
+test('eventsCsv: moi su kien mot dong, thoi gian ISO, escape; rong thi chi co tieu de', () => {
+  const info = { jobId: 78, rulesId: 'r1' };
+  const ev = [{ t: Date.UTC(2026, 11, 9, 1, 2, 3), e: 'run', n: 32, s: 14.9, d: 'boxes=464;run=1' },
+              { t: Date.UTC(2026, 11, 9, 1, 2, 3), e: 'flag', issue: 'BAD_SIZE', n: 15, d: 'run=1' },
+              { t: Date.UTC(2026, 11, 9, 1, 5, 0), e: 'fp', issue: 'LOW_LIDAR_PTS', label: 'Car', frame: 7, obj: 12, d: 'a "b", c' }];
+  const rows = L.eventsCsv(info, ev).trim().split('\n');
+  assert.equal(rows[0], 'time,job,event,issue,class,frame,object_id,n,seconds,detail,rules_id');
+  assert.equal(rows[1], '2026-12-09T01:02:03.000Z,78,run,,,,,32,14.9,boxes=464;run=1,r1');
+  assert.equal(rows[3], '2026-12-09T01:05:00.000Z,78,fp,LOW_LIDAR_PTS,Car,7,12,,,"a ""b"", c",r1');
+  assert.equal(L.eventsCsv(info, []).trim().split('\n').length, 1);
+});
+
+test('eventsCsv: chi tiet bat dau bang = + - @ khong thanh cong thuc', () => {
+  const row = L.eventsCsv({ jobId: 1, rulesId: '' }, [{ t: 0, e: 'x', d: '=1+1' }]).trim().split('\n')[1];
+  assert.ok(row.includes(",'=1+1,"), row);
+});
+
 test('actionOf: moi loi mot cau viec can lam, khong kem so lieu thong ke', () => {
   const m = { track: { 12: 4 }, shape: { 34: 7 } };
   assert.equal(L.actionOf('LOW_LIDAR_PTS: pts=3 < 4 | d=30 m [20-30m] | trung vị=22 (n=983, class)', m),

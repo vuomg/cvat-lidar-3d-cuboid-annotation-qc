@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  showRules: false, openRules: new Set(), layout: null, verdicts: {}, leadNotes: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
+                  showRules: false, openRules: new Set(), layout: null, verdicts: {}, leadNotes: {}, events: [], uiBase: null, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -359,7 +359,43 @@
     render();
   }
 
-  function setVerdict(key, v) {
+  // ---------------------------------------------------------------- nhat ky thao tac (de phan tich sau: tool yeu o dau)
+  const eventKey = () => `cuboidQc:events:${state.job.origin}:${state.job.jobId}`;
+
+  function loadEvents() {
+    try {
+      const o = JSON.parse(localStorage.getItem(eventKey()) || '[]');
+      return Array.isArray(o) ? o : [];
+    } catch (e) { return []; }
+  }
+
+  function logEvent(ev) {
+    if (!state.job) return;
+    state.events.push({ t: Date.now(), ...ev });
+    if (state.events.length > 3000) state.events.splice(0, state.events.length - 3000);
+    try { localStorage.setItem(eventKey(), JSON.stringify(state.events)); } catch (e) { /* day bo nho: bo qua */ }
+  }
+
+  /** Tai mot file CSV ve may (BOM de Excel doc dung tieng Viet). */
+  function downloadCsv(name, csv) {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function saveEvents() {
+    const r = state.last && state.last.result;
+    downloadCsv(`nhat_ky_job${state.job.jobId}.csv`, L.eventsCsv({ jobId: state.job.jobId, rulesId: (r && r.rules_id) || '' }, state.events));
+    setMsg(`Đã lưu nhat_ky_job${state.job.jobId}.csv (${state.events.length} sự kiện) vào thư mục tải về.`);
+  }
+
+  function setVerdict(key, v, it) {
+    logEvent({ e: v === 'fp' ? 'fp' : 'unfp', issue: key.split('|')[1], label: it && it.label, frame: it && it.frame, obj: it ? L.uiIdOf(state.uiIds, it) : null });
     if (v) state.verdicts[key] = v; else delete state.verdicts[key];
     state.confirmClear = false;
     saveVerdicts();
@@ -372,16 +408,9 @@
     if (!r) return;
     const qt = loadQcTime();
     const info = { jobId: state.job.jobId, origin: state.job.origin, taskId: state.job.taskId, rulesId: r.rules_id || '', qcRuns: qt.runs, qcSeconds: qt.seconds };
-    const csv = L.fpLogCsv(info, r.items, state.verdicts, state.leadNotes, state.uiIds);
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bao_nham_job${info.jobId}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setMsg(`Đã lưu ${a.download} vào thư mục tải về. Gửi file cho lead.`);
+    const name = `bao_nham_job${info.jobId}.csv`;
+    downloadCsv(name, L.fpLogCsv(info, r.items, state.verdicts, state.leadNotes, state.uiIds));
+    setMsg(`Đã lưu ${name} vào thư mục tải về. Gửi file cho lead.`);
   }
 
   async function copyJson() {
@@ -799,6 +828,7 @@
         h('div', { class: 'acts2', style: 'position:static;border:0;padding:6px 0 0' },
           h('button', { class: 'b sm', title: 'Tải file CSV: báo nhầm, ghi chú, link tới frame', onclick: saveLog }, 'Lưu log (.csv)'),
           h('button', { class: 'b sm ghost', title: 'Mọi cờ kèm mức lệch', onclick: copyJson }, 'Sao chép JSON'),
+          h('button', { class: 'b sm ghost', title: 'Nhật ký thao tác: lần chạy QC, báo nhầm, mục đã xử lý. Dùng để phân tích tool yếu ở đâu', onclick: saveEvents }, 'Lưu nhật ký'),
           state.confirmClear ?
             h('button', { class: 'b sm warn', onclick: clearMarks }, 'Chắc chắn xóa?') :
             h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa đánh dấu')))) : null;
@@ -830,7 +860,7 @@
                 h('div', { class: 'note', title: (issue ? helpOf(issue) + NL : '') + n }, L.actionOf(n, state.uiIds) || n),
                 key ? h('button', { class: 'vb fp' + (marked ? ' on' : ''), 'aria-pressed': String(marked),
                   title: marked ? 'Bấm lại để bỏ đánh dấu' : 'Cờ này sai: box vốn đúng',
-                  onclick: (e) => { e.stopPropagation(); setVerdict(key, marked ? null : 'fp'); } }, 'Báo nhầm') : null),
+                  onclick: (e) => { e.stopPropagation(); setVerdict(key, marked ? null : 'fp', it); } }, 'Báo nhầm') : null),
               marked ? noteInput(key, 'Ghi chú cho lead (vì sao nhầm)') : null);
           }),
           explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text) : null));
@@ -912,12 +942,20 @@
     try {
       const out = await L.runQc({ cvat: makeCvat(state.job.origin), server }, {
         jobId: state.job.jobId, origin: state.job.origin, apply: false, onProgress: (m) => setMsg(m) });
+      const prevItems = state.last && state.last.result ? state.last.result.items : null;
       state.last = out;
       out.seconds = (performance.now() - t0) / 1000;            // tu luc bam toi luc co ket qua: doc nhan + point cloud + tinh
       addQcTime(out.seconds);
       state.expanded = new Set();
       state.autoExpand = true;
-      state.uiIds = L.uiIdMap(out.annotations);      // ID hien trong danh sach doi tuong cua CVAT (tinh tu cung annotation)
+      // ID hien trong danh sach doi tuong cua CVAT: tinh theo vi tri luc MO TRANG roi giu nguyen (CVAT khong danh so lai sau khi xoa box)
+      const fresh = L.uiIdMap(out.annotations);
+      if (!state.uiBase) state.uiBase = fresh;
+      state.uiIds = L.mergeUiIds(state.uiBase, fresh);
+      const res = out.result, runNo = state.events.filter((x) => x.e === 'run').length + 1;
+      logEvent({ e: 'run', n: res.summary.flagged, s: Math.round(out.seconds * 10) / 10, d: `boxes=${res.summary.cuboids};run=${runNo}` });
+      for (const [issue, n] of Object.entries(res.summary.by_issue || {})) logEvent({ e: 'flag', issue, n, d: `run=${runNo}` });
+      if (prevItems) for (const [issue, n] of Object.entries(L.resolvedByIssue(prevItems, res.items))) logEvent({ e: 'resolved', issue, n, d: `run=${runNo}` });
       state.busy = false;
       saveLast();
       setMsg(out.uploaded ? `Đã nạp ${out.uploaded} frame point cloud lần đầu.` : '');
@@ -1013,6 +1051,11 @@
 
   /** Bam vao loi: nhay toi frame ngay trong trang (giu ket qua QC) roi chon dung doi tuong trong danh sach cua CVAT. */
   async function go(item) {
+    if (await syncDeleted() && !state.last.result.items.some((x) => x.token === item.token)) {
+      setMsg('Box này đã bị xóa khỏi job, mục đã được bỏ.');
+      return;
+    }
+    logEvent({ e: 'go', issue: item.issues[0], label: item.label, frame: item.frame, obj: L.uiIdOf(state.uiIds, item) });
     state.active = item.token;
     state.expanded.add(L.objectKey(state.uiIds, item));
     state.scrollToActive = true;
@@ -1036,11 +1079,35 @@
   }
 
   /** ID CVAT cua tung doi tuong: tinh tu annotation hien tai tren server (cung trang thai giao dien da tai). */
+  /**
+   * Bo cac muc cua box da bi xoa tren CVAT (chi thay duoc thay doi DA LUU, Ctrl+S). Chi doc. Tra so muc da bo.
+   * Ke hoach ghi vao job cu khong con dung, nen bo di: "Ghi vao job" se tinh lai.
+   */
+  async function syncDeleted() {
+    const r = state.last && state.last.result;
+    if (!r || !r.items.length || !state.job || state.busy) return 0;
+    let ann;
+    try { ann = await makeCvat(state.job.origin).getJson(`/api/jobs/${state.job.jobId}/annotations`); } catch (e) { return 0; }
+    if (!state.last || state.last.result !== r) return 0;               // chay lai trong luc cho
+    const { kept, removed } = L.pruneItems(r.items, ann);
+    if (!removed.length) return 0;
+    const count = (items, f) => items.reduce((m, it) => { for (const k of f(it)) m[k] = (m[k] || 0) + 1; return m; }, {});
+    r.items = kept;
+    r.plan = null;
+    r.summary = { ...r.summary, flagged: kept.length, by_issue: count(kept, (it) => it.issues), by_severity: count(kept, (it) => [it.severity]) };
+    for (const [issue, n] of Object.entries(count(removed, (it) => it.issues))) logEvent({ e: 'prune', issue, n });
+    saveLast();
+    setMsg(`Đã bỏ ${removed.length} mục: box không còn trên CVAT.`);
+    render();
+    return removed.length;
+  }
+
   function ensureUiIds() {
+    if (state.uiBase && !state.uiIds) state.uiIds = state.uiBase;
     if (state.uiIds || state.uiIdsLoading || !state.job || !state.last) return;
     state.uiIdsLoading = true;
     makeCvat(state.job.origin).getJson(`/api/jobs/${state.job.jobId}/annotations`)
-      .then((ann) => { state.uiIds = L.uiIdMap(ann); })
+      .then((ann) => { state.uiBase = state.uiBase || L.uiIdMap(ann); state.uiIds = state.uiBase; })
       .catch(() => { /* khong co ID thi hien dau ? */ })
       .finally(() => { state.uiIdsLoading = false; render(); });
   }
@@ -1057,7 +1124,9 @@
     const changed = (job && job.jobId) !== (state.job && state.job.jobId);
     state.job = job;
     if (changed) {
-      state.last = null; state.msg = ''; state.err = ''; state.active = null; state.uiIds = null;
+      state.last = null; state.msg = ''; state.err = ''; state.active = null; state.uiIds = null; state.uiBase = null;
+      state.events = job ? loadEvents() : [];
+      if (job) loadUiBase();
       state.verdicts = job ? loadVerdicts() : {}; state.leadNotes = job ? loadLeadNotes() : {}; state.showReview = false; state.confirmClear = false;
       if (job) restoreLast();
     }
@@ -1066,9 +1135,22 @@
     else if (host) host.style.display = job ? '' : 'none';
   }
 
+  /** Chot ID doi tuong ngay luc mo trang: sau khi xoa box CVAT khong danh so lai, nen khong tinh lai theo vi tri duoc. */
+  function loadUiBase() {
+    const jobId = state.job.jobId;
+    makeCvat(state.job.origin).getJson(`/api/jobs/${jobId}/annotations`)
+      .then((ann) => {
+        if (!state.job || state.job.jobId !== jobId || state.uiBase) return;
+        state.uiBase = L.uiIdMap(ann);
+        if (!state.uiIds) { state.uiIds = state.uiBase; render(); }
+      })
+      .catch(() => { /* ensureUiIds thu lai khi co ket qua */ });
+  }
+
   function init() {
     sync();
     setInterval(sync, 1000);
+    setInterval(() => { if (state.open && !document.hidden) syncDeleted(); }, 8000);
   }
 
   window.__cuboidQc = { state, run, toggle, render };      // de kiem thu / go loi
