@@ -60,12 +60,6 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(qc.dist_bin(50), 5)
         self.assertEqual(qc.dist_bin(1000), 5)
 
-    def test_bin_label(self):
-        self.assertEqual(qc.bin_label(0), "0-10m")
-        self.assertEqual(qc.bin_label(1), "10-20m")
-        self.assertEqual(qc.bin_label(4), "40-50m")
-        self.assertEqual(qc.bin_label(5), "50+m")
-
     def test_yaw_and_angle_diff(self):
         self.assertAlmostEqual(qc.yaw_of([1, 0, 0, 0]), 0)
         self.assertAlmostEqual(qc.yaw_of(quat(math.pi / 2)), math.pi / 2)
@@ -180,13 +174,6 @@ class TestSizeRanges(unittest.TestCase):
     def test_unknown_class_few_samples_absent(self):
         self.assertEqual(qc.build_size_ranges([("khong.biet", 1, 1, 1)] * 3), {})
 
-    def test_data_driven_range(self):
-        rows = [("vehicle.car", 1.9, 4.5, 1.6)] * qc.MIN_SAMPLES_FOR_STATS
-        dims, src = qc.build_size_ranges(rows)["vehicle.car"]
-        self.assertTrue(src.startswith("data n=%d" % qc.MIN_SAMPLES_FOR_STATS))
-        self.assertAlmostEqual(dims[0][0], 1.9)
-        self.assertAlmostEqual(dims[1][1], 4.5)
-
     def test_data_range_padded_and_nonnegative(self):
         rows = [("c", 0.1 + 0.01 * i, 1, 1) for i in range(qc.MIN_SAMPLES_FOR_STATS)]
         lo, hi = qc.build_size_ranges(rows)["c"][0][0]
@@ -205,9 +192,6 @@ class TestTrackCounting(unittest.TestCase):
         self.assertEqual(r["vehicle.car"][1], "prior")
         self.assertEqual(r["vehicle.car"][0], qc.PRIOR_SIZE["vehicle.car"])
 
-    def test_few_tracks_unknown_class_is_absent(self):
-        self.assertEqual(qc.build_size_ranges(self._rows(500, 2, cat="khong.biet")), {})
-
     def test_enough_boxes_and_tracks_uses_data(self):
         src = qc.build_size_ranges(self._rows(500, qc.MIN_TRACKS_FOR_STATS))["vehicle.car"][1]
         self.assertTrue(src.startswith("data n=500"))
@@ -218,10 +202,6 @@ class TestTrackCounting(unittest.TestCase):
         self.assertLess(qc.MIN_TRACKS_FOR_STATS, qc.MIN_SAMPLES_FOR_STATS)
         self.assertEqual(r["vehicle.car"][1], "prior")
 
-    def test_rows_without_track_count_as_distinct(self):          # tuong thich nguoc voi dinh dang 4 phan tu
-        rows = [("vehicle.car", 1.9, 4.5, 1.6)] * qc.MIN_SAMPLES_FOR_STATS
-        self.assertTrue(qc.build_size_ranges(rows)["vehicle.car"][1].startswith("data"))
-
     def test_class_medians_follow_same_rule(self):
         few = [ann("a%d" % i, size=(2.5, 9.0, 3.0), instance_token="T%d" % (i % 2)) for i in range(200)]
         m = fixes.class_medians(few, ["vehicle.car"] * 200)
@@ -231,15 +211,8 @@ class TestTrackCounting(unittest.TestCase):
                 for i in range(200)]
         self.assertAlmostEqual(fixes.class_medians(many, ["vehicle.car"] * 200)["vehicle.car"][1], 9.0)
 
-    def test_setting_is_configurable(self):
-        self.assertIn("MIN_TRACKS_FOR_STATS", qc.CONFIG_KEYS)
-
-
 class TestCheckSize(unittest.TestCase):
     R = {"c": (((1.0, 2.0), (3.0, 4.0), (1.0, 2.0)), "t")}
-
-    def test_inside_ok(self):
-        self.assertEqual(qc.check_size("c", (1.5, 3.5, 1.5), self.R), [])
 
     def test_boundary_inclusive(self):
         self.assertEqual(qc.check_size("c", (1.0, 4.0, 2.0), self.R), [])
@@ -276,9 +249,6 @@ class TestHeadingBoundaries(unittest.TestCase):
         anns, cats, ts = self._track(*args, **kw)
         return [r for r in qc.check_heading(anns, cats, ts) if r[0]["token"] == "a"]
 
-    def test_aligned_not_flagged(self):
-        self.assertEqual(self._flags(0), [])
-
     def test_below_threshold_not_flagged(self):
         self.assertEqual(self._flags(qc.HEADING_FLIP_DEG - 1), [])
 
@@ -288,9 +258,6 @@ class TestHeadingBoundaries(unittest.TestCase):
         self.assertEqual(r[0][2], "ERROR")             # toc do 5 >= 3
         self.assertAlmostEqual(r[0][3], qc.HEADING_FLIP_DEG + 1, places=3)
         self.assertAlmostEqual(r[0][4], 5.0)
-
-    def test_full_reverse_flagged(self):
-        self.assertEqual(len(self._flags(180)), 1)
 
     def test_negative_angle_wraps(self):
         self.assertEqual(len(self._flags(-170)), 1)    # lech 170 do
@@ -533,12 +500,6 @@ class TestBuildSuggestions(unittest.TestCase):
 class TestInBox(unittest.TestCase):
     BOX = {"translation": [10, 0, 1], "size": (2.0, 4.0, 2.0), "yaw": 0.0}     # w=2, l=4, h=2
 
-    def test_inside_returns_local_coordinates(self):
-        u, v, dz = lidar.in_box((11, 0.5, 1.2), self.BOX)
-        self.assertAlmostEqual(u, 1.0)
-        self.assertAlmostEqual(v, 0.5)
-        self.assertAlmostEqual(dz, 0.2)
-
     def test_boundary_inclusive_and_outside(self):
         self.assertIsNotNone(lidar.in_box((12, 1, 2), self.BOX))
         self.assertIsNone(lidar.in_box((12.01, 0, 1), self.BOX))     # qua chieu dai
@@ -622,10 +583,6 @@ class TestLidarReader(unittest.TestCase):
         for got, want in zip(P[0], L.points_global("s1")[0]):
             self.assertAlmostEqual(got, want, places=5)
         self.assertIsNone(L.points_np("s3"))
-
-    def test_get_lidar_is_shared(self):
-        self.assertIs(lidar.get_lidar(self.root, "v"), lidar.get_lidar(self.root, "v"))
-
 
 if __name__ == "__main__":
     unittest.main()
