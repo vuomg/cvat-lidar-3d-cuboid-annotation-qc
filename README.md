@@ -220,7 +220,7 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 508 test (hình học, checker, gợi ý sửa, CVAT, server)
+python -W error::ResourceWarning -m unittest discover -s tests   # 486 test (hình học, checker, gợi ý sửa, CVAT, server)
 node --test extension/test/lib.test.js                           # 26 test JS (logic extension)
 python tests/mutation_check.py                                   # phá code có chủ đích: 42 đột biến, test phải bắt hết
 ```

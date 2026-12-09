@@ -96,6 +96,7 @@ MUTATIONS = [
     ("cuboidqc/core/boxfit.py", "above_best = int(((np.abs(ua - du) <= l / 2) & (np.abs(va - dv) <= w / 2)).sum())", "above_best = 0", "box_offset: khong dem diem cao hon noc o cho de nghi"),
     ("cuboidqc/core/boxfit.py", "(P[:, 2] > top + 0.3)", "(P[:, 2] > top - 99)", "box_offset: dem ca diem cua chinh xe la ket cau cao"),
     ("extension/lib.js", "return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s;", "return s;", "JS: CSV khong escape dau phay / ngoac kep"),
+    ("cuboidqc/evaluation/pilot_kit.py", "keep = [r for r in rows if r[\"task\"] != a.task]", "keep = []", "pilot: reset xoa vong cham cua task khac"),
     ("cuboidqc/evaluation/pilot_kit.py", "need = ACCEPT_INJECTED if (key, frame) in bad_shape else ACCEPT_UNCHANGED", "need = ACCEPT_UNCHANGED", "pilot: loi chen chua sua van duoc nhan (nguong box dung)"),
     ("cuboidqc/evaluation/pilot_kit.py", "if qc.angle_diff(qc.yaw_of(g[\"rotation\"]), qc.yaw_of(c[\"rotation\"])) > math.pi / 2:", "if False:", "pilot: IoU khong phan biet box bi lat 180 do"),
     ("cuboidqc/evaluation/pilot_kit.py", "\"rounds_returned\": first_ok if first_ok is not None else len(rs)", "\"rounds_returned\": (first_ok + 1) if first_ok is not None else len(rs)", "pilot: dem sai so vong bi tra lai"),

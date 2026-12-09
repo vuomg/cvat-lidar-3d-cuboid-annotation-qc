@@ -64,6 +64,7 @@ Bảng theo từng loại cờ: số cờ lần chạy đầu, tỉ lệ báo nh
 1. Mở đúng job của mình (xem `configs/pilot_plan.csv`). **Bấm giờ:** `pilot_kit start --task "<tên task>"`.
 2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, sửa box, cờ sai thì bấm `Báo nhầm`.
 3. Lưu trong CVAT (Ctrl+S), rồi nộp: `pilot_kit review --task "<tên task>"`.
+   Muốn làm lại một task từ đầu: `pilot_kit reset --task "<tên task>"` (ghi đè nhãn trên job bằng nhãn gốc có lỗi chèn, xóa giờ bắt đầu và các vòng đã chấm của task đó; mọi chỉnh sửa đang có sẽ mất).
 4. Bị trả lại thì tìm tiếp và nộp lại. Mỗi lần nộp đều được ghi, nên không nộp thử.
 
 Không mở thư mục `data/` trong lúc làm (có đáp án trong `injected.json`).

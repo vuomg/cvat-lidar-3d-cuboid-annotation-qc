@@ -13,6 +13,7 @@ So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIE
   python -m cuboidqc.evaluation.pilot_kit setup [--plan configs/pilot_plan.csv]   # tao task tren CVAT local (trong project cuboid-qc-demo)
   python -m cuboidqc.evaluation.pilot_kit start  --task <ten>                     # bam gio (tuy chon)
   python -m cuboidqc.evaluation.pilot_kit review --task <ten>                     # annotator bao 'nop': reviewer tu dong cham, ghi vong
+  python -m cuboidqc.evaluation.pilot_kit reset  --task <ten>                     # dua task ve nhan ban dau (GHI DE nhan tren job), xoa gio + cac vong da cham
   python -m cuboidqc.evaluation.pilot_kit report [--plan ...]                     # pilot_log.csv + bang so sanh (pilot_metrics) + thoi gian label
   python -m cuboidqc.evaluation.pilot_kit qctime [--task <ten>]                   # do thoi gian chay QC (may) tren cac task da tao
 
@@ -376,6 +377,40 @@ def cmd_setup(a, client=None):
     return tasks
 
 
+def cmd_reset(a, client=None):
+    """Dua mot task ve trang thai ban dau de lam lai: ghi de nhan tren job bang nhan (co loi chen) cua canh, xoa gio bat dau va cac vong da cham.
+    GHI DE NHAN dang co tren job: moi chinh sua cua nguoi lam se mat. Khong dung toi task khac."""
+    from cuboidqc.cvat import setup as cs
+    from cuboidqc.cvat.client import Client
+    tasks = load_tasks()
+    if a.task not in tasks:
+        raise SystemExit("Khong co task %r (xem %s)" % (a.task, _tasks_file()))
+    info = tasks[a.task]
+    c = client or Client.from_env()
+    if not c.job_exists(info["job_id"]):
+        raise SystemExit("Job %s khong con tren CVAT: chay `setup` de tao lai task." % info["job_id"])
+    project = c.find_project(cs.PROJECT_NAME)
+    if not project:
+        raise SystemExit("Khong thay project %s tren CVAT." % cs.PROJECT_NAME)
+    label_ids, _ = cs.label_maps(c.labels(project_id=project["id"]))
+    neutral, _inj = load_scene(scene_dir(info["scene"]))
+    c.put_annotations(info["job_id"], cs.build_payload(neutral, label_ids))
+    info["tracks"] = match_tracks(neutral, c.get_annotations(info["job_id"]))      # CVAT cap id track moi sau khi ghi de
+    save_tasks(tasks)
+    sp = str(PILOT_DIR / "started.json")
+    if os.path.exists(sp):
+        d = json.load(open(sp, encoding="utf-8"))
+        if d.pop(a.task, None) is not None:
+            with open(sp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+    rp = str(PILOT_DIR / "rounds.csv")
+    rows = read_csv(rp)
+    keep = [r for r in rows if r["task"] != a.task]
+    if len(keep) != len(rows):
+        write_csv(rp, ROUND_COLS, keep)
+    print("Da reset %s (job %s): nhan ve ban dau, xoa gio bat dau va %d vong da cham." % (a.task, info["job_id"], len(rows) - len(keep)))
+
+
 def cmd_start(a):
     path = str(PILOT_DIR / "started.json")
     d = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
@@ -499,12 +534,12 @@ def main():
     p.add_argument("--out", help="ghi ke hoach ra file nay (vd. configs/pilot_plan.csv de dua vao repo)")
     for name in ("setup", "report"):
         sub.add_parser(name).add_argument("--plan", help="file ke hoach (mac dinh data/pilot/plan.csv; da chot: configs/pilot_plan.csv)")
-    for name in ("start", "review"):
+    for name in ("start", "review", "reset"):
         q = sub.add_parser(name)
         q.add_argument("--task", required=True)
     sub.add_parser("qctime").add_argument("--task", help="mot task (mac dinh: moi task trong tasks.json)")
     a = ap.parse_args()
-    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "report": cmd_report, "qctime": cmd_qctime}[a.cmd](a)
+    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "reset": cmd_reset, "report": cmd_report, "qctime": cmd_qctime}[a.cmd](a)
 
 
 if __name__ == "__main__":

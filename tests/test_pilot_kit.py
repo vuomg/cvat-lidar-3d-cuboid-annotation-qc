@@ -472,6 +472,62 @@ class TestEndToEnd(unittest.TestCase):
             pk.cmd_start(R)                                                # bam nham lan hai: khong duoc ghi de
         self.assertEqual(json.load(open(str(pk.PILOT_DIR / "started.json"), encoding="utf-8"))[R.task], first)
 
+    def test_reset_restores_original_labels_and_clears_timer_and_rounds_of_that_task_only(self):
+        import contextlib
+
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        tasks = pk.cmd_setup(A, client=cvat)
+        mine, other = [r["task"] for r in pk.read_csv(str(pk.PILOT_DIR / "plan.csv"))]
+
+        class R:
+            task = mine
+
+        class O:
+            task = other
+        with contextlib.redirect_stdout(io.StringIO()):
+            pk.cmd_start(R)
+            pk.cmd_start(O)
+            pk.cmd_review(R, client=cvat)
+            pk.cmd_review(O, client=cvat)
+            job = tasks[mine]["job_id"]
+            cvat.ann[job]["tracks"] = cvat.ann[job]["tracks"][:1]              # nguoi lam xoa het va sua
+            pk.cmd_reset(R, client=cvat)
+        self.assertEqual(len(cvat.ann[job]["tracks"]), len(self.neutral["tracks"]))   # nhan ve ban dau
+        started = json.load(open(str(pk.PILOT_DIR / "started.json"), encoding="utf-8"))
+        self.assertEqual(list(started), [other])                           # chi xoa gio cua task bi reset
+        self.assertEqual({r["task"] for r in pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))}, {other})
+        ids = pk.load_tasks()[mine]["tracks"]
+        self.assertEqual(sorted(ids), sorted(t["key"] for t in self.neutral["tracks"]))   # ghep lai track sau khi CVAT cap id moi
+        with contextlib.redirect_stdout(io.StringIO()):
+            res = pk.cmd_review(R, client=cvat)
+        self.assertFalse(res["accepted"])                                  # lam lai tu dau: con nguyen loi chen
+        self.assertEqual(len([r for r in pk.read_csv(str(pk.PILOT_DIR / "rounds.csv")) if r["task"] == mine]), 1)
+
+    def test_reset_refuses_unknown_task_and_deleted_job_without_writing(self):
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        tasks = pk.cmd_setup(A, client=cvat)
+        name = next(iter(tasks))
+
+        class Bad:
+            task = "khong-co"
+        with self.assertRaises(SystemExit):
+            pk.cmd_reset(Bad, client=cvat)
+        cvat.deleted_jobs = {tasks[name]["job_id"]}
+        cvat.ann.clear()
+
+        class R:
+            task = name
+        with self.assertRaises(SystemExit) as cm:
+            pk.cmd_reset(R, client=cvat)
+        self.assertIn("setup", str(cm.exception))
+        self.assertEqual(cvat.ann, {})                                     # khong ghi gi len CVAT
+
     def test_setup_recreates_tasks_that_were_deleted_on_cvat(self):
         class A:
             annotators, scenes, seed = "A1,A2", "scene-0001", 1
