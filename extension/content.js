@@ -370,7 +370,8 @@
   function saveLog() {
     const r = state.last && state.last.result;
     if (!r) return;
-    const info = { jobId: state.job.jobId, origin: state.job.origin, taskId: state.job.taskId, rulesId: r.rules_id || '' };
+    const qt = loadQcTime();
+    const info = { jobId: state.job.jobId, origin: state.job.origin, taskId: state.job.taskId, rulesId: r.rules_id || '', qcRuns: qt.runs, qcSeconds: qt.seconds };
     const csv = L.fpLogCsv(info, r.items, state.verdicts, state.leadNotes, state.uiIds);
     const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
@@ -744,7 +745,7 @@
       h('span', { class: 'sm', title: msgTip || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
                                        (state.last.restoredAt ? '. Kết quả lưu từ lần trước, bấm "Chạy lại QC" để cập nhật.' : '') },
         state.busy ? h('span', { class: 'spin' }) : null,
-        state.msg || `${r.summary.cuboids} box${r.rules_modified ? ', luật đã chỉnh' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
+        state.msg || `${r.summary.cuboids} box${state.last.seconds ? ' • ' + L.fmtSeconds(state.last.seconds) : ''}${r.rules_modified ? ', luật đã chỉnh' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
       warns.length ? h('button', { class: 'lnk', onclick: () => { state.showWarn = !state.showWarn; render(); } },
         `${warns.length} lưu ý`) : null,
       h('button', { class: 'b sm ghost' + (state.showReview ? ' on' : ''), title: 'Các cờ báo nhầm và ghi chú gửi lead',
@@ -793,6 +794,8 @@
       h('div', { class: 'rv' },
         h('div', { class: 'rl' }, marked.length ? 'Báo nhầm: ' + [...byIssue].map(([i, n]) => `${nameOf(i)} ${n}`).join(', ') : 'Chưa đánh dấu báo nhầm nào.'),
         noteInput('', 'Ghi chú chung cho lead (vd. frame thiếu box)'),
+        loadQcTime().runs ? h('div', { class: 'm', style: 'margin:4px 0', title: 'Gồm đọc nhãn, nạp point cloud và tính; cộng dồn theo job trong trình duyệt này' },
+          `Đã chạy QC ${loadQcTime().runs} lần, tổng ${L.fmtSeconds(loadQcTime().seconds)}`) : null,
         h('div', { class: 'acts2', style: 'position:static;border:0;padding:6px 0 0' },
           h('button', { class: 'b sm', title: 'Tải file CSV: báo nhầm, ghi chú, link tới frame', onclick: saveLog }, 'Lưu log (.csv)'),
           h('button', { class: 'b sm ghost', title: 'Mọi cờ kèm mức lệch', onclick: copyJson }, 'Sao chép JSON'),
@@ -886,14 +889,32 @@
     render();
   }
 
+  const qcTimeKey = () => `cuboidQc:qctime:${state.job.origin}:${state.job.jobId}`;
+
+  /** Cong don thoi gian cho QC cua job nay (so lan chay, tong giay): de do chi phi thoi gian cua buoc QC. */
+  function addQcTime(seconds) {
+    let t = { runs: 0, seconds: 0 };
+    try { t = JSON.parse(localStorage.getItem(qcTimeKey()) || 'null') || t; } catch (e) { /* bo qua */ }
+    t = { runs: (t.runs || 0) + 1, seconds: (t.seconds || 0) + seconds };
+    try { localStorage.setItem(qcTimeKey(), JSON.stringify(t)); } catch (e) { /* day bo nho: bo qua */ }
+    return t;
+  }
+
+  const loadQcTime = () => {
+    try { return JSON.parse(localStorage.getItem(qcTimeKey()) || 'null') || { runs: 0, seconds: 0 }; } catch (e) { return { runs: 0, seconds: 0 }; }
+  };
+
   async function run() {
     if (state.busy || !state.job) return;
     state.busy = true;
     setMsg('Bắt đầu...');
+    const t0 = performance.now();
     try {
       const out = await L.runQc({ cvat: makeCvat(state.job.origin), server }, {
         jobId: state.job.jobId, origin: state.job.origin, apply: false, onProgress: (m) => setMsg(m) });
       state.last = out;
+      out.seconds = (performance.now() - t0) / 1000;            // tu luc bam toi luc co ket qua: doc nhan + point cloud + tinh
+      addQcTime(out.seconds);
       state.expanded = new Set();
       state.autoExpand = true;
       state.uiIds = L.uiIdMap(out.annotations);      // ID hien trong danh sach doi tuong cua CVAT (tinh tu cung annotation)

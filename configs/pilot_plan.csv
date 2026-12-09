@@ -1,0 +1,17 @@
+﻿task,scene,annotator,group
+pilot3|scene-0655|A1|baseline,scene-0655,A1,baseline
+pilot3|scene-0655|A2|tool,scene-0655,A2,tool
+pilot3|scene-0916|A2|baseline,scene-0916,A2,baseline
+pilot3|scene-0916|A3|tool,scene-0916,A3,tool
+pilot3|scene-0103|A3|baseline,scene-0103,A3,baseline
+pilot3|scene-0103|A4|tool,scene-0103,A4,tool
+pilot3|scene-0796|A4|baseline,scene-0796,A4,baseline
+pilot3|scene-0796|A1|tool,scene-0796,A1,tool
+pilot3|scene-1100|A2|baseline,scene-1100,A2,baseline
+pilot3|scene-1100|A1|tool,scene-1100,A1,tool
+pilot3|scene-0061|A3|baseline,scene-0061,A3,baseline
+pilot3|scene-0061|A2|tool,scene-0061,A2,tool
+pilot3|scene-0757|A4|baseline,scene-0757,A4,baseline
+pilot3|scene-0757|A3|tool,scene-0757,A3,tool
+pilot3|scene-0553|A1|baseline,scene-0553,A1,baseline
+pilot3|scene-0553|A4|tool,scene-0553,A4,tool

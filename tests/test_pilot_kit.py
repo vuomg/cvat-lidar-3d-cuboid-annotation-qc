@@ -298,6 +298,43 @@ class TestRoundLog(unittest.TestCase):
         self.assertEqual((log[0]["iou3d_mean"], log[0]["iou_final"]), (0.2, 0.6))               # 0.5 - 0.3, 0.9 - 0.3
 
 
+class TestGroupsAndTiming(unittest.TestCase):
+    def test_committed_plan_matches_the_generator_and_is_balanced(self):
+        from cuboidqc import paths
+        rows = pk.read_csv(str(paths.CONFIGS / "pilot_plan.csv"))
+        scenes = sorted({r["scene"] for r in rows})
+        self.assertEqual(len(scenes), 8)
+        self.assertEqual(sorted({r["annotator"] for r in rows}), ["A1", "A2", "A3", "A4"])
+        self.assertEqual(Counter((r["annotator"], r["group"]) for r in rows), {(a, g): 2 for a in ("A1", "A2", "A3", "A4") for g in ("baseline", "tool")})
+        prefix = rows[0]["task"].split("|")[0]
+        self.assertEqual([dict(r) for r in rows], pk.plan(scenes, ["A1", "A2", "A3", "A4"], 1, prefix))
+        for s in scenes:
+            self.assertEqual(sorted(r["group"] for r in rows if r["scene"] == s), ["baseline", "tool"])
+
+    def test_total_minutes_run_from_start_to_the_last_round(self):
+        rows = [{"task": "T1", "round": str(i + 1), "accepted": str(int(i == 2)), "iou3d_mean": "0.5", "iou_err": "0.1", "unresolved": "1",
+                 "miss_rule": "0", "miss_other": "0", "damaged": "0", "time": str(1000 + 600 * i)} for i in range(3)]
+        plan = [{"task": "T1", "scene": "s1", "annotator": "A1", "group": "tool"}]
+        log = pk.build_log(plan, rows, started={"T1": 1000 - 120})
+        self.assertEqual((log[0]["minutes"], log[0]["minutes_total"]), (2.0, 22.0))        # 120 s toi lan nop dau; 1320 s toi khi duoc nhan
+        self.assertEqual(pk.build_log(plan, rows)[0]["minutes_total"], "")                 # khong bam gio: de trong, khong doan
+
+    def test_time_summary_counts_tasks_without_a_timer(self):
+        log = [{"group": "baseline", "minutes": 10.0, "minutes_total": 30.0}, {"group": "baseline", "minutes": 20.0, "minutes_total": 40.0},
+               {"group": "baseline", "minutes": "", "minutes_total": ""}, {"group": "tool", "minutes": 8.0, "minutes_total": 20.0}]
+        s = pk.time_summary(log)
+        self.assertEqual(s["baseline"], {"n": 3, "timed": 2, "median_first": 15.0, "median_total": 35.0})
+        self.assertEqual(s["tool"]["timed"], 1)
+
+    def test_qc_time_summary(self):
+        rows = [{"task": "a", "boxes": 100, "frames": 10, "seconds": 2.0}, {"task": "b", "boxes": 300, "frames": 30, "seconds": 6.0},
+                {"task": "c", "boxes": 200, "frames": 20, "seconds": 4.0}]
+        s = pk.qc_time_summary(rows)
+        self.assertEqual((s["n"], s["median_s"], s["max_s"]), (3, 4.0, 6.0))
+        self.assertAlmostEqual(s["s_per_100_boxes"], 2.0)
+        self.assertIsNone(pk.qc_time_summary([])["median_s"])
+
+
 class FakeCvat:
     host = "http://fake"
 
@@ -326,6 +363,11 @@ class FakeCvat:
 
     def task_jobs(self, tid):
         return [{"id": 100 + tid}]
+
+    deleted_jobs = ()
+
+    def job_exists(self, jid):
+        return jid not in self.deleted_jobs
 
     def put_annotations(self, jid, payload):
         tracks = [dict(t, id=i + 1) for i, t in enumerate(payload["tracks"])]
@@ -408,6 +450,66 @@ class TestEndToEnd(unittest.TestCase):
             pk.cmd_review(R, client=cvat)
         row = pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))[0]
         self.assertEqual((row["miss_rule"], row["miss_other"], row["damaged"]), ("3", "0", "0"))
+
+    def test_start_keeps_the_first_timer_and_review_warns_when_missing(self):
+        import contextlib
+
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        pk.cmd_setup(A, client=cvat)
+
+        class R:
+            task = pk.read_csv(str(pk.PILOT_DIR / "plan.csv"))[0]["task"]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pk.cmd_review(R, client=cvat)
+        self.assertIn("chua bam gio", buf.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            pk.cmd_start(R)
+            first = json.load(open(str(pk.PILOT_DIR / "started.json"), encoding="utf-8"))[R.task]
+            pk.cmd_start(R)                                                # bam nham lan hai: khong duoc ghi de
+        self.assertEqual(json.load(open(str(pk.PILOT_DIR / "started.json"), encoding="utf-8"))[R.task], first)
+
+    def test_setup_recreates_tasks_that_were_deleted_on_cvat(self):
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        first = pk.cmd_setup(A, client=cvat)
+        gone = next(iter(first.values()))["job_id"]
+        cvat.deleted_jobs = {gone}                                         # ai do xoa task tren CVAT, tasks.json van con
+        second = pk.cmd_setup(A, client=cvat)
+        self.assertEqual(len(cvat.tasks), 3)                               # chi tao lai dung task da mat
+        self.assertNotIn(gone, [v["job_id"] for v in second.values()])
+        self.assertEqual(len(second), 2)
+
+    def test_setup_stops_before_touching_cvat_when_a_scene_is_missing(self):
+        pk.scene_dir = lambda s: os.path.join(self.tmp.name, "khong-co")
+
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        with self.assertRaises(SystemExit) as cm:
+            pk.cmd_setup(A, client=cvat)
+        self.assertIn("scene-0001", str(cm.exception))
+        self.assertEqual((cvat.tasks, cvat.projects), ({}, {}))
+
+    def test_setup_prints_a_link_per_person(self):
+        import contextlib
+
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pk.cmd_setup(A, client=FakeCvat())
+        out = buf.getvalue()
+        self.assertIn("Tao 2 task, da co 0", out)
+        for who in ("A1", "A2"):
+            self.assertIn(who, out)
 
     def test_setup_is_idempotent(self):
         class A:

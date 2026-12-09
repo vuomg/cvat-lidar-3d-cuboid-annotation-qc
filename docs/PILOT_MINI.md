@@ -18,23 +18,39 @@ Bản đầy đủ: [`PILOT.md`](PILOT.md). Bộ công cụ: `python -m cuboidqc
 | IoU 3D lần nộp đầu | Trên mọi box (`pilot_log.csv`) và riêng box bị cấy lỗi (`pilot_log_err.csv`) |
 | Lỗi còn sót ở lần nộp đầu | Tách riêng loại 4 rule kiểm và loại ngoài 4 rule |
 | Box đúng bị làm hỏng | Cho thấy cờ báo nhầm có khiến người làm sửa sai không |
-| Thời gian | Tùy chọn (`start`) |
+| Thời gian label | Từ `start` tới lần nộp đầu và tới lúc xong |
+
+## Chia nhóm (đã chốt trong repo)
+[`configs/pilot_plan.csv`](../configs/pilot_plan.csv): 8 cảnh, 16 task, `A1`..`A4` là nhãn (thay bằng tên thật khi làm).
+Mỗi cảnh được làm ở **cả hai nhóm** bởi hai người khác nhau; mỗi người có 2 task baseline và 2 task tool.
+Tạo lại: `pilot_kit plan --annotators A1,A2,A3,A4 --scenes <8 cảnh> --prefix pilot3 --out configs/pilot_plan.csv` (cùng `--seed` cho cùng kết quả).
 
 ## Chuẩn bị
-Điền `CVAT_USER`, `CVAT_PASS` vào `.env.cvat` (xem [`SETUP.md`](../SETUP.md)). Tạo các cảnh còn thiếu bằng
+Cần **tài khoản CVAT** để tool tự tạo task: sao chép `.env.cvat.example` thành `.env.cvat` và tự điền `CVAT_USER`, `CVAT_PASS` (hoặc `CVAT_TOKEN`);
+file này đã nằm trong `.gitignore`, không commit, và Claude / tool không hỏi hay ghi mật khẩu. Tạo các cảnh còn thiếu bằng
 `python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-XXXX --out data/demo_scene-XXXX`
 (8 cảnh: 0061, 0103, 0553, 0655, 0757, 0796, 0916, 1100). Rồi:
 
 ```powershell
-python -m cuboidqc.evaluation.pilot_kit plan --annotators A1,A2,A3,A4 --prefix pilot3   # ghi data/pilot/plan.csv
-python -m cuboidqc.evaluation.pilot_kit setup                                           # tạo 16 task trong project cuboid-qc-demo
-docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build          # server QC với ego pose của các cảnh
+python -m cuboidqc.evaluation.pilot_kit setup --plan configs/pilot_plan.csv     # tự tạo 16 task trong project cuboid-qc-demo, in link từng người
+docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build  # server QC với ego pose của các cảnh
 ```
 
+`setup` kiểm dữ liệu cảnh trước khi động tới CVAT, chạy lại an toàn (task còn thì bỏ qua, task đã bị xóa trên CVAT thì tạo lại).
 Chạy lại từ đầu: đổi `--prefix` và xóa `data/pilot/rounds.csv`, `data/pilot/started.json`.
 
+## Đo thời gian
+| Thời gian | Cách đo | Ghi chú |
+|---|---|---|
+| **Thời gian label** | `pilot_kit start --task "<tên task>"` khi bắt đầu; `review` ghi giờ mỗi lần nộp | Báo cáo hai số: tới lần nộp đầu và tới lúc xong. **Quên `start` thì task thiếu thời gian** |
+| **Thời gian QC của người dùng** | Panel hiện thời gian mỗi lần Chạy QC (`1558 box • 6,2 s`) và cộng dồn theo job | `Log cho lead` > `Lưu log` có dòng `QC_TIME` (số lần, tổng giây) |
+| **Thời gian QC của máy** | `pilot_kit qctime` | Đo đọc nhãn + point cloud + tính trên mọi task, ghi `data/pilot/qc_time.csv` |
+
+Thời gian label của nhóm tool **đã gồm** thời gian chạy QC và xem cờ: đó chính là chi phí thật của việc dùng tool.
+Bấm giờ bằng tay nên sai số cỡ vài chục giây; đừng so sánh chênh lệch dưới 1 phút.
+
 ## Mỗi người làm
-1. Mở đúng job của mình (xem `plan.csv`). Bấm giờ: `pilot_kit start --task "<tên task>"`.
+1. Mở đúng job của mình (xem `configs/pilot_plan.csv`). **Bấm giờ:** `pilot_kit start --task "<tên task>"`.
 2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, sửa box, cờ sai thì bấm `Báo nhầm`.
 3. Lưu trong CVAT (Ctrl+S), rồi nộp: `pilot_kit review --task "<tên task>"`.
 4. Bị trả lại thì tìm tiếp và nộp lại. Mỗi lần nộp đều được ghi, nên không nộp thử.
@@ -43,7 +59,7 @@ Không mở thư mục `data/` trong lúc làm (có đáp án trong `injected.js
 
 ## Xem kết quả
 ```powershell
-python -m cuboidqc.evaluation.pilot_kit report
+python -m cuboidqc.evaluation.pilot_kit report --plan configs/pilot_plan.csv
 ```
 
 ## Giới hạn (phải nói rõ khi báo cáo)

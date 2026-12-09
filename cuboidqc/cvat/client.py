@@ -118,6 +118,15 @@ class Client:
     def me(self):
         return self.get("/api/users/self")
 
+    def job_exists(self, job_id):
+        try:
+            self.get("/api/jobs/%d" % job_id)
+            return True
+        except CvatError as e:
+            if e.status == 404:
+                return False
+            raise
+
     def find_project(self, name):
         return next((p for p in self.paged("/api/projects", search=name) if p["name"] == name), None)
 

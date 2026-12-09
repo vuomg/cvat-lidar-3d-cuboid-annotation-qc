@@ -284,6 +284,19 @@ test('fpLogCsv: moi case bao nham mot dong kem ghi chu cho lead va link toi fram
   assert.equal(L.fpLogCsv(LEAD, items, {}, {}, null).trim().split('\n').length, 1);      // khong co gi: chi tieu de
 });
 
+test('fpLogCsv: co thoi gian QC thi them dong QC_TIME (so lan chay, tong giay)', () => {
+  const rows = L.fpLogCsv({ ...LEAD, qcRuns: 3, qcSeconds: 17.46 }, [], {}, {}, null).trim().split('\n');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1], '2876,,,,QC_TIME,,3 lan chay | 17.5 s,,,abc123');
+  assert.equal(L.fpLogCsv({ ...LEAD, qcRuns: 0, qcSeconds: 0 }, [], {}, {}, null).trim().split('\n').length, 1);
+});
+
+test('fmtSeconds: ngan gon, lam tron mot chu so', () => {
+  assert.equal(L.fmtSeconds(0.04), '<0,1 s');
+  assert.equal(L.fmtSeconds(6.24), '6,2 s');
+  assert.equal(L.fmtSeconds(75), '1 ph 15 s');
+});
+
 test('fpLogCsv: ghi chu bat dau bang = + - @ khong thanh cong thuc khi lead mo bang Excel', () => {
   for (const bad of ['=1+1', '+1', '-1', '@x']) {
     const row = L.fpLogCsv(LEAD, [], {}, { '': bad }, null).trim().split('\n')[1];

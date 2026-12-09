@@ -10,10 +10,14 @@ Loi chen gom ca loai 4 rule cua de KHONG kiem (dich box): bao cao dem rieng, de 
 So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIEN = "IoU truoc/sau" cua tung nhom (xem docs/PILOT.md).
 
   python -m cuboidqc.evaluation.pilot_kit plan   --annotators A1,A2 [--seed 1]    # data/pilot/plan.csv (can bang, ghep cap theo canh)
-  python -m cuboidqc.evaluation.pilot_kit setup                                   # tao task tren CVAT local (trong project cuboid-qc-demo)
+  python -m cuboidqc.evaluation.pilot_kit setup [--plan configs/pilot_plan.csv]   # tao task tren CVAT local (trong project cuboid-qc-demo)
   python -m cuboidqc.evaluation.pilot_kit start  --task <ten>                     # bam gio (tuy chon)
   python -m cuboidqc.evaluation.pilot_kit review --task <ten>                     # annotator bao 'nop': reviewer tu dong cham, ghi vong
-  python -m cuboidqc.evaluation.pilot_kit report                                  # pilot_log.csv + bang so sanh (pilot_metrics)
+  python -m cuboidqc.evaluation.pilot_kit report [--plan ...]                     # pilot_log.csv + bang so sanh (pilot_metrics) + thoi gian label
+  python -m cuboidqc.evaluation.pilot_kit qctime [--task <ten>]                   # do thoi gian chay QC (may) tren cac task da tao
+
+Chia nhom da chot nam trong repo: configs/pilot_plan.csv (A1..A4 la nhan, doi thanh ten that khi lam). Thoi gian label = tu `start` toi lan nop dau
+va toi luc xong; quen `start` thi task thieu thoi gian (report se canh bao).
 
 GIOI HAN (phai noi ro khi bao cao): loi la loi CHEN, khong phai loi tu nhien; reviewer la tu dong; mau rat nho; moi canh duoc lam boi hai nguoi khac nhau.
 """
@@ -38,7 +42,7 @@ MAX_ROUNDS = 3             # so lan nop toi da cua mot task
 PLAN_COLS = ["task", "scene", "annotator", "group"]
 MISS_COLS = ["miss_rule", "miss_other", "damaged"]     # loi chen con sot (4 rule kiem / ngoai 4 rule), box dung bi lam hong
 ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved"] + MISS_COLS + ["time"]
-LOG_COLS = ["task_id", "group", "annotator_id", "rounds_returned", "iou3d_mean", "iou_final", "minutes", "accepted"] + MISS_COLS
+LOG_COLS = ["task_id", "group", "annotator_id", "rounds_returned", "iou3d_mean", "iou_final", "minutes", "minutes_total", "accepted"] + MISS_COLS
 PILOT_ISSUES = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED")      # 4 rule cua de (bo luat n2_04c)
 
 
@@ -68,6 +72,28 @@ def plan_warnings(n_scenes, n_annotators):
     if n_scenes % (2 * n_annotators):
         out.append("so task baseline / tool khong deu giua cac nguoi; dung boi so cua %d canh" % (2 * n_annotators))
     return out
+
+
+def time_summary(log):
+    """Theo nhom: so task, so task co bam gio, trung vi phut toi lan nop dau va toi luc xong."""
+    import statistics
+    out = {}
+    for g in ("baseline", "tool"):
+        rs = [r for r in log if r["group"] == g]
+        first = [float(r["minutes"]) for r in rs if r["minutes"] not in ("", None)]
+        total = [float(r["minutes_total"]) for r in rs if r["minutes_total"] not in ("", None)]
+        out[g] = {"n": len(rs), "timed": len(first), "median_first": statistics.median(first) if first else None,
+                  "median_total": statistics.median(total) if total else None}
+    return out
+
+
+def qc_time_summary(rows):
+    """rows = [{task, boxes, frames, seconds}] -> thoi gian chay QC (may chay, khong gom thoi gian nguoi xem)."""
+    import statistics
+    secs = [r["seconds"] for r in rows]
+    boxes = sum(r["boxes"] for r in rows)
+    return {"n": len(rows), "median_s": statistics.median(secs) if secs else None, "max_s": max(secs) if secs else None,
+            "s_per_100_boxes": 100.0 * sum(secs) / boxes if boxes else None}
 
 
 def write_csv(path, cols, rows):
@@ -232,7 +258,7 @@ def log_rounds(rows):
                      "iou_first": float(rs[0]["iou3d_mean"]), "iou_final": float(rs[first_ok if first_ok is not None else -1]["iou3d_mean"]),
                      "iou_err_first": float(rs[0].get("iou_err") or rs[0]["iou3d_mean"]),
                      "iou_err_final": float(rs[first_ok if first_ok is not None else -1].get("iou_err") or rs[0]["iou3d_mean"]),
-                     "t_first": float(rs[0]["time"]), "done": first_ok is not None or len(rs) >= MAX_ROUNDS}
+                     "t_first": float(rs[0]["time"]), "t_last": float(rs[first_ok if first_ok is not None else -1]["time"]), "done": first_ok is not None or len(rs) >= MAX_ROUNDS}
         out[task].update(miss)
     return out
 
@@ -247,12 +273,14 @@ def build_log(plan_rows, round_rows, started=None, on="all"):
         s = stats.get(p["task"])
         if not s or not s["done"]:
             continue
-        minutes = ""
+        minutes = total = ""
         if p["task"] in started:
-            minutes = round(max(0.0, (s["t_first"] - float(started[p["task"]])) / 60.0), 1)
+            t0 = float(started[p["task"]])
+            minutes = round(max(0.0, (s["t_first"] - t0) / 60.0), 1)           # toi lan nop dau tien
+            total = round(max(0.0, (s["t_last"] - t0) / 60.0), 1)              # toi khi duoc nhan / het luot
         out.append({"task_id": p["scene"], "group": p["group"], "annotator_id": p["annotator"], "rounds_returned": s["rounds_returned"],
                     "iou3d_mean": round(s["iou_err_first" if on == "err" else "iou_first"], 4),
-                    "iou_final": round(s["iou_err_final" if on == "err" else "iou_final"], 4), "minutes": minutes,
+                    "iou_final": round(s["iou_err_final" if on == "err" else "iou_final"], 4), "minutes": minutes, "minutes_total": total,
                     "accepted": int(s["accepted"]), **{k: s[k] for k in MISS_COLS}})
     return out
 
@@ -282,25 +310,36 @@ def save_tasks(d):
         json.dump(d, f, indent=1)
 
 
+def plan_file(a):
+    """File ke hoach: --plan (setup / report) hoac --out (plan), mac dinh data/pilot/plan.csv."""
+    return getattr(a, "plan", None) or getattr(a, "out", None) or str(PILOT_DIR / "plan.csv")
+
+
 def cmd_plan(a):
     scenes = a.scenes.split(",") if a.scenes else _scenes()
     rows = plan(scenes, [x.strip() for x in a.annotators.split(",")], a.seed, getattr(a, "prefix", "pilot"))
-    write_csv(str(PILOT_DIR / "plan.csv"), PLAN_COLS, rows)
+    write_csv(plan_file(a), PLAN_COLS, rows)
     for w in plan_warnings(len(scenes), len({r["annotator"] for r in rows})):
         print("CANH BAO:", w)
-    print("Da ghi %s (%d task, %d canh)" % (PILOT_DIR / "plan.csv", len(rows), len(scenes)))
+    print("Da ghi %s (%d task, %d canh)" % (plan_file(a), len(rows), len(scenes)))
     for who in sorted({r["annotator"] for r in rows}):
         mine = [r for r in rows if r["annotator"] == who]
         print("  %-6s %d task (%d baseline, %d tool)" % (who, len(mine), sum(r["group"] == "baseline" for r in mine), sum(r["group"] == "tool" for r in mine)))
 
 
 def cmd_setup(a, client=None):
+    """Tu tao cac task trong plan len CVAT (project cuboid-qc-demo). Can tai khoan CVAT trong .env.cvat (xem .env.cvat.example) hoac
+    bien moi truong CVAT_USER + CVAT_PASS / CVAT_TOKEN. Chay lai an toan: task con nguyen thi bo qua, task da bi xoa tren CVAT thi tao lai."""
     from cuboidqc.cvat import setup as cs
     from cuboidqc.cvat.client import Client
-    c = client or Client.from_env()
-    rows = read_csv(str(PILOT_DIR / "plan.csv"))
+    rows = read_csv(plan_file(a))
     if not rows:
-        raise SystemExit("Chua co plan.csv: chay `pilot_kit plan` truoc")
+        raise SystemExit("Chua co ke hoach (%s): chay `pilot_kit plan` hoac dung --plan configs/pilot_plan.csv" % plan_file(a))
+    missing = sorted({r["scene"] for r in rows if not os.path.isdir(scene_dir(r["scene"]))})
+    if missing:                                              # kiem tra truoc khi dung toi CVAT
+        raise SystemExit("Thieu du lieu canh: %s. Tao bang: python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-XXXX --out data/demo_scene-XXXX"
+                         % ", ".join(missing))
+    c = client or Client.from_env()
     project = c.find_project(cs.PROJECT_NAME)
     if not project:
         first = scene_dir(rows[0]["scene"])
@@ -309,10 +348,14 @@ def cmd_setup(a, client=None):
     label_ids, _ = cs.label_maps(c.labels(project_id=project["id"]))
     print("Ego pose cho server QC:", write_meta([r["scene"] for r in rows]))
     tasks = load_tasks()
+    made = had = 0
     for r in rows:
         if r["task"] in tasks:
-            print("Bo qua (da co):", r["task"])
-            continue
+            if c.job_exists(tasks[r["task"]]["job_id"]):
+                had += 1
+                print("Bo qua (da co):", r["task"])
+                continue
+            print("Task da bi xoa tren CVAT, tao lai:", r["task"])
         d = scene_dir(r["scene"])
         neutral, _inj = load_scene(d)
         t = c.create_task(r["task"], project["id"])
@@ -322,13 +365,23 @@ def cmd_setup(a, client=None):
         tracks = match_tracks(neutral, c.get_annotations(jid))
         tasks[r["task"]] = {"task_id": t["id"], "job_id": jid, "scene": r["scene"], "tracks": tracks}
         save_tasks(tasks)
+        made += 1
         print("Tao %-34s -> %s" % (r["task"], c.job_url(t["id"], jid)))
+    print("Tao %d task, da co %d. Moi nguoi mo dung link cua minh:" % (made, had))
+    for who in sorted({r["annotator"] for r in rows}):
+        for r in rows:
+            if r["annotator"] == who:
+                t = tasks[r["task"]]
+                print("  %-4s %-9s %-11s %s" % (who, r["group"], r["scene"], c.job_url(t["task_id"], t["job_id"])))
     return tasks
 
 
 def cmd_start(a):
     path = str(PILOT_DIR / "started.json")
     d = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+    if a.task in d:                                       # bam nham lan hai khong duoc lam mat gio bat dau that
+        print("Task nay da bam gio luc %s: giu nguyen." % time.strftime("%H:%M:%S", time.localtime(d[a.task])))
+        return
     d[a.task] = time.time()
     with open(paths.ensure_parent(path), "w", encoding="utf-8") as f:
         json.dump(d, f)
@@ -344,6 +397,9 @@ def cmd_review(a, client=None):
     c = client or Client.from_env()
     neutral, injected = load_scene(scene_dir(info["scene"]))
     res = evaluate(neutral, injected, info["tracks"], c.get_annotations(info["job_id"]))
+    sp = str(PILOT_DIR / "started.json")
+    if not (os.path.exists(sp) and a.task in json.load(open(sp, encoding="utf-8"))):
+        print("CANH BAO: chua bam gio (pilot_kit start --task \"%s\"): task nay se thieu thoi gian." % a.task)
     rounds_path = str(PILOT_DIR / "rounds.csv")
     rows = read_csv(rounds_path)
     mine = [r for r in rows if r["task"] == a.task]
@@ -366,7 +422,7 @@ def cmd_review(a, client=None):
 
 
 def cmd_report(a):
-    plan_rows = read_csv(str(PILOT_DIR / "plan.csv"))
+    plan_rows = read_csv(plan_file(a))
     sp = str(PILOT_DIR / "started.json")
     started = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
     rounds = read_csv(str(PILOT_DIR / "rounds.csv"))
@@ -382,7 +438,20 @@ def cmd_report(a):
             continue
         sys.argv = ["pilot_metrics", out, "--out", out.replace(".csv", "_result.md")]
         pilot_metrics.main()
-    print_missed(build_log(plan_rows, rounds, started))
+    full = build_log(plan_rows, rounds, started)
+    print_missed(full)
+    print_time(full)
+
+
+def print_time(log):
+    """Thoi gian label theo nhom (trung vi); task khong bam gio bi bo ra khoi so nay va duoc dem rieng."""
+    s = time_summary(log)
+    f = lambda v: "-" if v is None else "%.1f ph" % v
+    for g in ("baseline", "tool"):
+        print("%-8s thoi gian label: trung vi %s toi lan nop dau, %s toi luc xong | co bam gio %d/%d task" %
+              (g, f(s[g]["median_first"]), f(s[g]["median_total"]), s[g]["timed"], s[g]["n"]))
+    if any(x["timed"] < x["n"] for x in s.values()):
+        print("CANH BAO: co task khong bam gio, so thoi gian chi tinh tren cac task co bam gio.")
 
 
 def print_missed(log):
@@ -395,6 +464,30 @@ def print_missed(log):
                   (group, avg["miss_rule"], avg["miss_other"], avg["damaged"], sum(r["accepted"] for r in rs), len(rs)))
 
 
+def cmd_qctime(a, client=None):
+    """Do thoi gian chay QC that (doc nhan + point cloud tu CVAT + tinh) tren cac task da tao. Chi GET, khong ghi gi vao CVAT."""
+    from cuboidqc.cvat import check_job
+    from cuboidqc.cvat.client import Client
+    tasks = load_tasks()
+    names = [a.task] if getattr(a, "task", None) else sorted(tasks)
+    if not names or any(n not in tasks for n in names):
+        raise SystemExit("Khong co task (xem %s)" % _tasks_file())
+    c = client or Client.from_env()
+    mp = str(PILOT_DIR / "meta.json")
+    meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else None
+    rows = []
+    for n in names:
+        t0 = time.perf_counter()
+        res = check_job.run(c, tasks[n]["job_id"], None, meta, preset="n2_04c")
+        rows.append({"task": n, "boxes": res["summary"]["cuboids"], "flagged": res["summary"]["flagged"], "seconds": round(time.perf_counter() - t0, 2)})
+        print("  %-34s %5d box, %3d co, %6.2f s" % (n, rows[-1]["boxes"], rows[-1]["flagged"], rows[-1]["seconds"]))
+    write_csv(str(PILOT_DIR / "qc_time.csv"), ["task", "boxes", "flagged", "seconds"], rows)
+    s = qc_time_summary(rows)
+    print("QC (may chay, khong gom thoi gian nguoi xem): %d task, trung vi %.1f s, lon nhat %.1f s, %.2f s / 100 box" %
+          (s["n"], s["median_s"], s["max_s"], s["s_per_100_boxes"]))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -403,13 +496,15 @@ def main():
     p.add_argument("--scenes", help="vd. scene-0061,scene-0103 (mac dinh: moi data/demo_scene-*)")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--prefix", default="pilot", help="tien to ten task (doi khi tao lai de khong lan voi task cu)")
-    sub.add_parser("setup")
+    p.add_argument("--out", help="ghi ke hoach ra file nay (vd. configs/pilot_plan.csv de dua vao repo)")
+    for name in ("setup", "report"):
+        sub.add_parser(name).add_argument("--plan", help="file ke hoach (mac dinh data/pilot/plan.csv; da chot: configs/pilot_plan.csv)")
     for name in ("start", "review"):
         q = sub.add_parser(name)
         q.add_argument("--task", required=True)
-    sub.add_parser("report")
+    sub.add_parser("qctime").add_argument("--task", help="mot task (mac dinh: moi task trong tasks.json)")
     a = ap.parse_args()
-    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "report": cmd_report}[a.cmd](a)
+    {"plan": cmd_plan, "setup": cmd_setup, "start": cmd_start, "review": cmd_review, "report": cmd_report, "qctime": cmd_qctime}[a.cmd](a)
 
 
 if __name__ == "__main__":

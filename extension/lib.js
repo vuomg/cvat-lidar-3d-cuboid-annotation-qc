@@ -227,6 +227,13 @@
 
   const verdictKey = (token, issue) => token + '|' + issue;
 
+  /** Thoi gian cho nguoi doc: 6,2 s / 1 ph 15 s. */
+  function fmtSeconds(s) {
+    if (s < 0.05) return '<0,1 s';
+    if (s < 60) return (Math.round(s * 10) / 10).toFixed(1).replace('.', ',') + ' s';
+    return `${Math.floor(s / 60)} ph ${Math.round(s % 60)} s`;
+  }
+
   /** Cac co bi nguoi gan danh dau bao nham ('fp'), moi (box, loai co) mot lan. */
   function fpCases(items, verdicts) {
     const out = [];
@@ -262,6 +269,7 @@
       rows.push([info.jobId, c.item.frame, cid === null ? '' : cid, c.item.label, c.issue, c.item.severity, c.note,
                  plainText(notes[c.key]), objectUrl(info.origin, info.taskId, info.jobId, c.item), info.rulesId]);
     }
+    if (info.qcRuns > 0) rows.push([info.jobId, '', '', '', 'QC_TIME', '', `${info.qcRuns} lan chay | ${Math.round(info.qcSeconds * 10) / 10} s`, '', '', info.rulesId]);
     if (notes['']) rows.push([info.jobId, '', '', '', 'GENERAL', '', '', plainText(notes['']), '', info.rulesId]);
     return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
   }
@@ -358,6 +366,6 @@
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, deviationOf, verdictJson, actionOf,
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, deviationOf, verdictJson, actionOf,
            commonIssues, footText, nextStep };
 });
