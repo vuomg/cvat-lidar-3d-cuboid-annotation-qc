@@ -364,9 +364,36 @@
     return items.every((it) => sig(it) === sig(items[0])) ? items[0].issues : null;
   }
 
-  /** Dong tom tat o chan panel. */
-  function footText(r) {
-    return `${r.summary.flagged} mục xem`;
+  /**
+   * So lieu tong quan cho panel, chi lay tu ket qua QC, danh dau bao nham va nhat ky (khong suy dien them).
+   * Dem theo cap (muc, loai co) giong nextStep. todo / warnings: co chua bao nham; fp: co da bao nham.
+   * rate: ti le muc co co tren tong so box (box tinh theo tung frame).
+   */
+  function overview(r, verdicts, events) {
+    const rows = new Map();
+    let todo = 0, warnings = 0, fp = 0;
+    for (const it of r.items) {
+      for (const issue of new Set((it.notes || []).map(noteIssue).filter(Boolean))) {
+        if (!rows.has(issue)) rows.set(issue, { issue, total: 0, errors: 0, warnings: 0, fp: 0 });
+        const row = rows.get(issue);
+        row.total++;
+        if (it.severity === 'ERROR') row.errors++; else row.warnings++;
+        if (verdicts[verdictKey(it.token, issue)] === 'fp') { row.fp++; fp++; }
+        else if (it.severity === 'ERROR') todo++;
+        else warnings++;
+      }
+    }
+    const cuboids = (r.summary && r.summary.cuboids) || 0;
+    const runs = (events || []).filter((e) => e.e === 'run').map((e, i) => ({ run: i + 1, t: e.t, flagged: e.n, seconds: e.s }));
+    return { cuboids, flagged: r.items.length, rate: cuboids ? r.items.length / cuboids : 0, todo, warnings, fp, runs,
+             byIssue: [...rows.values()].sort((a, b) => b.errors - a.errors || b.total - a.total || a.issue.localeCompare(b.issue)) };
+  }
+
+  /** Ti le kieu Viet Nam: 0,0276 -> "2,8%". */
+  function fmtPct(x) {
+    if (!x) return '0%';
+    if (x * 100 < 0.05) return '<0,1%';
+    return (x * 100).toFixed(1).replace('.', ',') + '%';
   }
 
   /** Viec tiep theo sau khi quet. Chi muc ERROR chua bao nham moi chan: 1 = con loi phai sua (roi quet lai), 2 = nop duoc. */
@@ -388,5 +415,5 @@
   return { SEV_ORDER, parseJobUrl, objectUrl, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, filterItems,
            uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, mergeUiIds, pruneItems, resolvedByIssue, eventsCsv, deviationOf, verdictJson, actionOf,
-           commonIssues, footText, nextStep };
+           commonIssues, overview, fmtPct, nextStep };
 });

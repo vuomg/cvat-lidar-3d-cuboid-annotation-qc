@@ -79,9 +79,17 @@ async function showRules() {
   const r = await chrome.runtime.sendMessage({ type: 'qc-call', method: 'GET', path: '/rules' });
   if (!r || r.status !== 200) { el.textContent = ''; return; }
   const R = r.json;
-  const lines = ['Luật đang áp dụng (chỉ xem)', 'Profile: ' + R.profile + ' · Ngưỡng: ' + R.config,
+  const preset = (R.presets || []).find((p) => p.id === R.preset);
+  const off = new Set(R.disabled || []);                 // tat trong bo luat dang dung (vd. n2_04c chi bat 4 kiem tra)
+  const lines = ['Luật đang áp dụng (chỉ xem; sửa trong panel QC, tab Luật)',
+    'Bộ luật: ' + (preset ? preset.name : 'tùy chỉnh') + (R.modified ? ' (đã chỉnh)' : '') + ' · Profile: ' + R.profile + ' · Ngưỡng: ' + R.config,
     'Nguồn kích thước: ' + (R.size_source === 'guideline' ? 'bảng guideline 4.3 ± sai số' : 'thống kê dữ liệu'), ''];
-  for (const c of R.checks) lines.push((c.enabled ? '✔ ' : '✖ ') + c.name + ' (' + c.id + '): ' + c.rule + (c.enabled ? '' : ' [tắt: cần ego pose]'));
+  const on = R.checks.filter((c) => !off.has(c.id) && c.enabled);
+  lines.push('Đang bật (' + on.length + '/' + R.checks.length + ')');
+  for (const c of R.checks) {
+    const why = off.has(c.id) ? ' [tắt trong bộ luật]' : c.enabled ? '' : ' [tắt: cần ego pose]';
+    lines.push((why ? '✖ ' : '✔ ') + c.name + ' (' + c.id + '): ' + c.rule + why);
+  }
   el.textContent = lines.join('\n');
 }
 

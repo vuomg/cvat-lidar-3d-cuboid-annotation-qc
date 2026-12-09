@@ -360,8 +360,28 @@ test('commonIssues: ca nhom cung loai loi thi tra ve de ghi mot lan o dau nhom; 
   assert.equal(L.commonIssues([]), null);
 });
 
-test('footText: mot dong ngan', () => {
-  assert.equal(L.footText({ summary: { flagged: 50 } }), '50 mục xem');
+test('overview: dem theo cap (muc, loai co); bao nham tach rieng, khong tinh vao can sua hay canh bao', () => {
+  const it = (token, severity, ...issues) => ({ token, severity, issues, notes: issues.map((i) => i + ': x') });
+  const r = { summary: { cuboids: 200 }, items: [it('a', 'ERROR', 'OVERLAP', 'BAD_SIZE'), it('b', 'ERROR', 'BAD_SIZE'), it('c', 'WARNING', 'OVERLAP')] };
+  const o = L.overview(r, { 'a|BAD_SIZE': 'fp', 'c|OVERLAP': 'fp', 'b|BAD_SIZE': 'ok' }, []);
+  assert.deepEqual([o.todo, o.warnings, o.fp, o.flagged, o.rate], [2, 0, 2, 3, 3 / 200]);
+  assert.deepEqual(o.byIssue, [                                     // nhieu loi truoc, roi nhieu co
+    { issue: 'BAD_SIZE', total: 2, errors: 2, warnings: 0, fp: 1 },
+    { issue: 'OVERLAP', total: 2, errors: 1, warnings: 1, fp: 1 }]);
+});
+
+test('overview: lich su chay lay tu nhat ky; job khong co box thi ti le 0 (khong NaN)', () => {
+  const ev = [{ e: 'run', t: 1, n: 5, s: 2.5 }, { e: 'fp', t: 2 }, { e: 'run', t: 3, n: 1, s: 1 }];
+  const o = L.overview({ summary: { cuboids: 0 }, items: [] }, {}, ev);
+  assert.equal(o.rate, 0);
+  assert.deepEqual(o.runs, [{ run: 1, t: 1, flagged: 5, seconds: 2.5 }, { run: 2, t: 3, flagged: 1, seconds: 1 }]);
+});
+
+test('fmtPct: dau phay thap phan; rat nho thi ghi <0,1%', () => {
+  assert.equal(L.fmtPct(0.0276), '2,8%');
+  assert.equal(L.fmtPct(0), '0%');
+  assert.equal(L.fmtPct(0.0004), '<0,1%');
+  assert.equal(L.fmtPct(1), '100,0%');
 });
 
 test('nextStep: con loi chua sua / chua bao nham thi chua nop duoc; canh bao khong chan', () => {

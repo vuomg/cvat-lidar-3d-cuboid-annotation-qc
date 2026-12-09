@@ -20,17 +20,28 @@ un_server.py --meta data\demo_data\meta.json
    Bản Docker mặc định chạy **không token** (`--no-auth`); chạy `scripts/run_server.py` không kèm `--no-auth` thì server in ra **token**. `--meta` là tùy chọn (ego pose để kiểm tra hướng ngược; xem "Giới hạn").
 2. Mở `chrome://extensions` (hoặc `edge://extensions`), bật **Developer mode**, bấm **Load unpacked**, chọn thư mục `extension`.
 3. Mở **Tùy chọn** của extension, (chỉ khi server yêu cầu token thì dán token), bấm **Kiểm tra kết nối**.
-4. Mở một job CVAT 3D: góc dưới trái có nút tròn **QC**.
+4. Mở một job CVAT 3D: góc dưới phải có nút **QC** (kéo được). Khi panel đóng, số đỏ trên nút là số lỗi còn phải sửa.
 
 Extension chạy trên `http://localhost/*`, `http://127.0.0.1/*`, `https://cvat.edufun.ai/*`, `https://app.cvat.ai/*`
 (giống `cvat-pointcloud-tweaker`). Muốn thêm domain, sửa `content_scripts.matches` trong `manifest.json`.
 
 ## Sử dụng
-| Nút | Việc làm |
+Panel có 3 tab: **Kết quả**, **Báo cáo**, **Luật**.
+
+| Khu vực | Việc làm |
 |---|---|
-| **Chạy QC** | Đọc job, nạp point cloud (lần đầu; sau đó dùng cache của server), chạy kiểm tra, hiện danh sách lỗi. Chỉ đọc, không ghi gì. |
-| Danh sách lỗi | **Nhóm theo frame** ("Frame 2 — 2 lỗi"); mỗi lỗi có huy hiệu **#23** là **ID đối tượng hiển thị ở danh sách bên phải của CVAT**, kèm vị trí `x, y` và khoảng cách tới xe |
-| Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó** (khung Top/Side/Front hiện box đó). Không tải lại trang, kết quả QC còn nguyên. Bấm tiêu đề "Frame N" để chỉ nhảy frame |
+| **Chạy QC** (nút chính) | Đọc job, nạp point cloud (lần đầu; sau đó dùng cache của server), chạy kiểm tra, hiện danh sách lỗi. Chỉ đọc, không ghi gì. Nút phụ **Gửi lead** mở tab Báo cáo |
+| Dải hướng dẫn | Bước 1: còn N lỗi phải sửa hoặc Báo nhầm. Bước 2: hết lỗi, soát box thiếu rồi nộp. Rê chuột để xem đủ quy trình |
+| 4 ô số liệu | Lỗi cần sửa, Cảnh báo, Báo nhầm, % box có cờ. Bấm ô Lỗi / Cảnh báo để lọc, ô Báo nhầm để mở Báo cáo |
+| Hàng lọc | **Tất cả / Lỗi / Cảnh báo** và chip theo loại cờ (kèm số). Khi đang lọc có dòng "Đang lọc" và nút **Bỏ lọc** |
+| Danh sách lỗi | Gom theo **Đối tượng** (mặc định) hoặc **Frame**. Huy hiệu **#23** là **ID đối tượng ở danh sách bên phải của CVAT**. Vạch trái: đỏ = lỗi, vàng = cảnh báo, tím = đã báo nhầm hết |
+| Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó**. Không tải lại trang. Bấm tiêu đề "Frame N" để chỉ nhảy frame. **Trước / Sau** hoặc phím **J / K** (khi con trỏ ở trong panel) |
+| **Báo nhầm** | Đánh dấu cờ sai, ghi lý do cho lead. Dòng bị gạch, không còn chặn bước nộp |
+| Tab **Báo cáo** | Gửi lead (**Lưu log .csv**, Sao chép JSON, Lưu nhật ký, Xóa đánh dấu), bảng theo loại cờ (số lượng và tỉ lệ báo nhầm), lịch sử các lần chạy QC lấy từ nhật ký của trình duyệt |
+| Tab **Luật** | Bộ luật, bật/tắt từng kiểm tra, ngưỡng. Lưu trên server, dùng chung |
+
+Panel kéo được ở thanh tiêu đề, đổi cỡ ở góc dưới phải (rộng 300–760 px), nhấp đúp tiêu đề để về mặc định.
+Phím trong panel không kích hoạt phím tắt của CVAT, trừ Ctrl/Cmd + phím (ví dụ Ctrl+S) và Delete khi không ở trong ô nhập.
 
 **Hãy lưu (Ctrl+S) mọi thay đổi chưa lưu trước khi chạy QC**: extension đọc nhãn từ server CVAT, không thấy phần chưa lưu.
 
@@ -64,10 +75,11 @@ Extension **không** sửa box và không sửa cấu hình label của project:
 
 ## Kiểm thử
 ```powershell
-node --test extension/test/lib.test.js           # 26 test cho logic thuần (URL, base64, nạp frame, lỗi giữa chừng, ID đối tượng, log)
-python -W error::ResourceWarning -m unittest discover -s tests   # gồm 20 test cho server QC
-python tests\mutation_check.py                   # 33 đột biến (cả Python và JS), test phải bắt hết
+node --test extension/test/lib.test.js extension/test/syntax.test.js   # logic thuần (URL, base64, nạp frame, ID đối tượng, log, số liệu tổng quan) + cú pháp
+python -W error::ResourceWarning -m unittest discover -s tests          # gồm test cho server QC
+python tests\mutation_check.py                                          # đột biến cả Python và JS, test phải bắt hết
 ```
+Số test hiện tại ghi trong `CLAUDE.md`. Giao diện panel không có test tự động trong ba bộ trên; kiểm bằng trình duyệt (xem mục dưới).
 
 ### Đã kiểm chứng đầu-cuối (trong trang CVAT thật, ở chế độ thử nghiệm: không qua service worker)
 Nạp `lib.js` + `content.js` vào trang job 38 của CVAT 2.81.1, gọi server thật: đọc 1.142 cuboid, **tự lấy 41 frame `.pcd` từ CVAT**

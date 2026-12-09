@@ -127,6 +127,8 @@ MUTATIONS = [
     ("extension/lib.js", "else if (verdicts[verdictKey(it.token, issue)] !== 'fp') todo++;", "else todo++;", "JS: co bao nham van chan viec nop"),
     ("extension/lib.js", "if (verdicts[key] === 'fp') out.push", "if (verdicts[key]) out.push", "JS: log lay ca co khong phai bao nham"),
     ("extension/lib.js", "(/^[=+\-@]/.test(String(v || '')) ? \"'\" + v : v || '')", "(v || '')", "JS: ghi chu thanh cong thuc Excel"),
+    ("extension/lib.js", "if (verdicts[verdictKey(it.token, issue)] === 'fp') { row.fp++; fp++; }", "if (false) { row.fp++; fp++; }", "JS: tong quan dem co bao nham vao can sua"),
+    ("extension/lib.js", "rate: cuboids ? r.items.length / cuboids : 0", "rate: r.items.length / cuboids", "JS: ti le box co co NaN khi job rong"),
 ]
 
 
