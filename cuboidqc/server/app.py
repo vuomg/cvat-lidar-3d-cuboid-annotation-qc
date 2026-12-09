@@ -102,6 +102,8 @@ class QcService:
         p = self.presets[pid]
         if p.get("config"):
             qcrules.apply_config(str(paths.CONFIGS / p["config"]))
+        for key, value in rulemod.validate(p.get("values") or {}, [])[0].items():      # nguong rieng cua bo luat, tren config dung chung
+            setattr(qcrules, key, value)
         self.profile = _load_json(str(paths.CONFIGS / p["profile"]))
         self.profile_name, self.config_name, self.preset_id = p["profile"], p.get("config", ""), pid
         self.preset_disabled = [c for c in p.get("disabled", []) if c in rulemod.CHECKS]

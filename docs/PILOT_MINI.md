@@ -1,51 +1,56 @@
-# Pilot nhỏ: đo số vòng bị trả lại và IoU 3D (chạy được trong một buổi)
+# Pilot nhỏ: đo số vòng bị trả lại và IoU 3D
 
-> **Cập nhật 05/12/2026:** pilot chỉ giữ lỗi thuộc 4 rule của đề (lỗi dịch box được trả về như gốc); ego pose theo từng cảnh (`docker-compose.pilot.yml`);
-> 4 người, 4 cảnh, 8 task: `pilot_kit plan --annotators A1,A2,A3,A4 --scenes scene-0061,scene-0103,scene-0655,scene-0757 --prefix demo2`, rồi `setup`.
-> Chạy server bằng `docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build`. Các mục dưới nói 2 người / 6 cảnh / demo overlay là bản cũ.
-
-
-Mục tiêu: có **số đo thật đầu tiên** cho hai chỉ số của đề N2-04C (baseline → pilot) với 2 người và 6 cảnh nuScenes. Đây là bản rút gọn của
-[`PILOT.md`](PILOT.md) (thiết kế đầy đủ, ~63 task mỗi nhóm). Bộ công cụ: `python -m cuboidqc.evaluation.pilot_kit`.
+Mục tiêu: có **số đo thật đầu tiên** cho đề N2-04C (làm tay so với làm có tool), với 4 người và 8 cảnh nuScenes.
+Bản đầy đủ: [`PILOT.md`](PILOT.md). Bộ công cụ: `python -m cuboidqc.evaluation.pilot_kit`.
 
 ## Thiết kế
-- **Task = một cảnh demo nuScenes đã bị chèn lỗi** (`data/demo_scene-*`, mỗi cảnh có 7–9 lỗi: hướng lật, kích thước, dịch box, box trùng, box ma).
-  Annotator **sửa** task trong CVAT cho đến khi hết lỗi.
-- **Hai nhóm:** `baseline` (không dùng tool) và `tool` (dùng extension QC). Mỗi cảnh được làm ở **cả hai nhóm bởi hai người khác nhau** (ghép cặp theo cảnh);
-  mỗi người làm 3 task baseline và 3 task tool (`plan` đảm bảo cân bằng).
-- **Reviewer tự động** so với bản gold (nhãn gốc trước khi chèn lỗi). Task bị **trả lại** nếu còn lỗi chưa sửa (IoU 3D có hướng < 0,7), còn box ma / box trùng chưa xóa,
-  hoặc làm hỏng box đúng (IoU 3D có hướng < 0,5). **Số vòng bị trả lại** = số lần bị trả trước khi được nhận.
-- **IoU 3D** = trung bình IoU 3D **có hướng** (0 nếu yaw lệch quá 90°) so với gold, của **lần nộp đầu tiên** (trước khi reviewer góp ý). Báo cáo hai bản:
-  trên **mọi box** (`pilot_log.csv`) và chỉ trên **các box bị chèn lỗi** (`pilot_log_err.csv`, nhạy hơn vì hầu hết box vốn đúng).
+- **Task = một cảnh nuScenes đã bị cấy lỗi** (`data/demo_scene-*`): quay ngược, sai kích thước, box trùng, box ma, **dịch box**.
+  Lỗi dịch box **không thuộc 4 rule của đề**, được giữ lại để pilot không thiên vị tool.
+- **Hai nhóm:** `baseline` (không dùng tool) và `tool` (dùng extension). Mỗi cảnh được làm ở cả hai nhóm bởi hai người khác nhau (8 cặp, 16 task, mỗi người 2 + 2).
+- **Reviewer tự động** so với nhãn gốc. Trả lại nếu còn lỗi cấy chưa sửa (IoU 3D có hướng < 0,7), còn box thừa, hoặc box đúng bị làm hỏng (< 0,5).
+- Reviewer **chỉ nói còn bao nhiêu box sai**, không chỉ frame hay đối tượng.
+- **Tối đa 3 lần nộp.** Hết lượt thì đóng task; task đó vẫn nằm trong báo cáo với 3 vòng trả lại.
 
-## Chuẩn bị (đã làm một lần)
+## Đo gì
+| Chỉ số | Ghi chú |
+|---|---|
+| Số vòng bị trả lại | 0 đến 3 |
+| IoU 3D lần nộp đầu | Trên mọi box (`pilot_log.csv`) và riêng box bị cấy lỗi (`pilot_log_err.csv`) |
+| Lỗi còn sót ở lần nộp đầu | Tách riêng loại 4 rule kiểm và loại ngoài 4 rule |
+| Box đúng bị làm hỏng | Cho thấy cờ báo nhầm có khiến người làm sửa sai không |
+| Thời gian | Tùy chọn (`start`) |
+
+## Chuẩn bị
+Điền `CVAT_USER`, `CVAT_PASS` vào `.env.cvat` (xem [`SETUP.md`](../SETUP.md)). Tạo các cảnh còn thiếu bằng
+`python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-XXXX --out data/demo_scene-XXXX`
+(8 cảnh: 0061, 0103, 0553, 0655, 0757, 0796, 0916, 1100). Rồi:
+
 ```powershell
-# điền CVAT_USER + CVAT_PASS vào .env.cvat (xem SETUP.md), bật server QC demo:
-docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build
-python -m cuboidqc.evaluation.pilot_kit plan --annotators A1,A2        # đổi A1,A2 thành tên thật; ghi data/pilot/plan.csv
-python -m cuboidqc.evaluation.pilot_kit setup                          # tạo 12 task trong project cuboid-qc-demo
+python -m cuboidqc.evaluation.pilot_kit plan --annotators A1,A2,A3,A4 --prefix pilot3   # ghi data/pilot/plan.csv
+python -m cuboidqc.evaluation.pilot_kit setup                                           # tạo 16 task trong project cuboid-qc-demo
+docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build          # server QC với ego pose của các cảnh
 ```
-`plan.csv` cho biết ai làm cảnh nào ở nhóm nào; link job in ra khi chạy `setup` (cũng có trong `data/pilot/tasks.json`).
-Muốn làm lại từ đầu: xóa `data/pilot/` và chạy lại `plan`, `setup` (task cũ trong project demo cần xóa tay hoặc chạy `cvat.setup --recreate`).
 
-## Quy trình cho từng annotator
-1. Mở job của mình (đúng người, đúng nhóm trong `plan.csv`). Có thể bấm giờ: `pilot_kit start --task "pilot|scene-0655|A1|baseline"`.
-2. **Nhóm baseline:** sửa bằng mắt như thường lệ, **không mở panel QC** (đóng panel, không bấm Chạy QC).
-   **Nhóm tool:** bấm **Chạy QC** trong panel, xử lý các cờ (✓ ✗ để ghi nhận cờ đúng / nhầm), sửa box trong CVAT.
-3. **Lưu job trong CVAT (Ctrl+S)**, rồi báo nộp:
-   `python -m cuboidqc.evaluation.pilot_kit review --task "pilot|scene-0655|A1|baseline"`
-4. Nếu bị **TRẢ LẠI**, lệnh in danh sách (frame, đối tượng #ID, lý do). Sửa rồi nộp lại (lặp bước 3). Khi **NHẬN**, task xong.
-   Lần nộp đầu tiên và mọi lần sau đều được ghi vào `data/pilot/rounds.csv`: không nộp thử.
+Chạy lại từ đầu: đổi `--prefix` và xóa `data/pilot/rounds.csv`, `data/pilot/started.json`.
+
+## Mỗi người làm
+1. Mở đúng job của mình (xem `plan.csv`). Bấm giờ: `pilot_kit start --task "<tên task>"`.
+2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, đánh `Đúng` / `Sai`, sửa box.
+3. Lưu trong CVAT (Ctrl+S), rồi nộp: `pilot_kit review --task "<tên task>"`.
+4. Bị trả lại thì tìm tiếp và nộp lại. Mỗi lần nộp đều được ghi, nên không nộp thử.
+
+Không mở thư mục `data/` trong lúc làm (có đáp án trong `injected.json`).
 
 ## Xem kết quả
 ```powershell
 python -m cuboidqc.evaluation.pilot_kit report
 ```
-In bảng so sánh hai nhóm (trung bình, chênh lệch ghép cặp, khoảng tin cậy 95%, p-value hoán vị) cho cả hai bản IoU, và ghi `data/pilot/pilot_result.md`.
 
 ## Giới hạn (phải nói rõ khi báo cáo)
-- Lỗi là **lỗi chèn nhân tạo**, không phải lỗi gán nhãn tự nhiên; kết quả chỉ nói tool giúp **tìm và sửa lỗi chèn** nhanh hơn / đầy đủ hơn, không chứng minh giảm vòng trả lại trong sản xuất.
-- **Reviewer tự động** dùng gold và ngưỡng do nhóm đặt (0,7 và 0,5), không phải reviewer người.
-- **Mẫu rất nhỏ** (6 cặp, 2 người): khoảng tin cậy sẽ rộng; chỉ dùng để thấy xu hướng, không kết luận mạnh.
-- Mỗi cảnh được hai người khác nhau làm, nên khác biệt giữa người có thể lẫn vào khác biệt giữa nhóm; hiệu ứng học / Hawthorne chưa kiểm soát.
-- Tool chỉ gợi ý: người ở nhóm tool vẫn phải tự sửa; thời gian (`minutes`) là tùy chọn và thô.
+- Lỗi là **lỗi cấy**, không phải lỗi gán nhãn tự nhiên. Kết quả chỉ nói về việc tìm và sửa lỗi cấy.
+- **Reviewer tự động** với ngưỡng do nhóm đặt (0,7 và 0,5), không phải reviewer người.
+- **8 cặp vẫn là mẫu nhỏ:** chỉ phát hiện được chênh lệch lớn và nhất quán.
+- Người làm trong nhóm biết trước có những loại lỗi nào; người ngoài sẽ cho số khác.
+- Khác biệt giữa người và hiệu ứng học chưa được kiểm soát.
+- Ngưỡng ít điểm LiDAR của bộ `n2_04c` (0,05) được chọn trên chính 8 cảnh này (231 xuống 67 lượt cờ, vẫn bắt đủ 8/8 box ma,
+  tổng lỗi cấy bắt được 15 xuống 12), nên kết quả của tool trên các cảnh này đẹp hơn trên dữ liệu mới.

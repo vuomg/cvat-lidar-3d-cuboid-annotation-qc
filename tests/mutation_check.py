@@ -105,8 +105,12 @@ MUTATIONS = [
     ("cuboidqc/evaluation/pilot_kit.py", "\"rounds_returned\": first_ok if first_ok is not None else len(rs)", "\"rounds_returned\": (first_ok + 1) if first_ok is not None else len(rs)", "pilot: dem sai so vong bi tra lai"),
     ("cuboidqc/core/fixes.py", "if out.get(k, {}).get(\"kind\") != \"delete\":", "if True:", "fix: cap chong nhau sau ghi de goi y xoa box trung"),
     ("cuboidqc/viewer/build.py", "if issue == \"OVERLAP\" else None", "if False else None", "viewer: khong to sang box doi tac"),
-    ('cuboidqc/evaluation/pilot_kit.py', 'return neutral, [i for i in injected if i["expect_issue"] in PILOT_ISSUES]', 'return neutral, injected', 'pilot: loi ngoai 4 rule van bi doi sua'),
+    ('cuboidqc/evaluation/pilot_kit.py', 'return neutral, injected\n', 'return neutral, [i for i in injected if i["expect_issue"] in PILOT_ISSUES]\n', 'pilot: bo loi ngoai 4 rule (thien vi tool)'),
+    ('cuboidqc/evaluation/pilot_kit.py', 'if len(mine) >= MAX_ROUNDS:', 'if False:', 'pilot: nop qua so lan toi da'),
+    ('cuboidqc/evaluation/pilot_kit.py', 'if not s or not s["done"]:', 'if not s or not s["accepted"]:', 'pilot: bo task that bai khoi bao cao'),
+    ('cuboidqc/evaluation/pilot_kit.py', '"rule" if found in PILOT_ISSUES else "other"', '"rule"', 'pilot: khong tach loi ngoai 4 rule'),
     ('cuboidqc/evaluation/pilot_kit.py', 'if len(set(names)) != len(names):', 'if False:', 'pilot: trung ten frame khong bi chan'),
+    ('cuboidqc/server/app.py', 'setattr(qcrules, key, value)', 'pass', 'bo luat: bo qua nguong rieng cua preset'),
     ('cuboidqc/cvat/gate.py', 'if not has_pose:', 'if False:', 'gate: thieu ego pose van PASS'),
     ('cuboidqc/cvat/gate.py', 'return all(n in have for n in names if n)', 'return True', 'gate: coi nhu du ego pose'),
     ('cuboidqc/cvat/gate.py', 'res = cj.run(client, job_id, None, meta if pose else None, preset=PRESET)', 'res = cj.run(client, job_id, None, meta if pose else None)', 'gate: khong dung bo luat cua de'),
@@ -114,6 +118,7 @@ MUTATIONS = [
     ('cuboidqc/core/ensemble.py', 'if not seen:', 'if not found:', 'vote: khac class bi coi la khong co vat'),
     ('cuboidqc/core/ensemble.py', 'if len(c) >= need and ', 'if ', 'vote: box thieu khong can du phieu'),
     ('cuboidqc/core/ensemble.py', 'side = max((same, flip)', 'side = max((same + flip, [])', 'vote: gop huong khong theo so dong'),
+    ('extension/lib.js', "else if (v !== 'fp') todo++;", "else todo++;", 'JS: co bao nham van chan viec nop'),
 ]
 
 

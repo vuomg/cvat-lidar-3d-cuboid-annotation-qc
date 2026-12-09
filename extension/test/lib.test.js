@@ -367,3 +367,13 @@ test('footText: mot dong ngan', () => {
   const r = { summary: { flagged: 50 }, stats: { suggestions: 37, applied: 5, skipped: 12 } };
   assert.equal(L.footText(r), '50 mục xem • +37 box gợi ý');
 });
+
+test('nextStep: sau khi quet - xem loi, roi sua va quet lai, roi nop; canh bao khong chan', () => {
+  const it = (token, severity, ...issues) => ({ token, severity, notes: issues.map((i) => i + ': x') });
+  const items = [it('a', 'ERROR', 'OVERLAP', 'BAD_SIZE'), it('b', 'ERROR', 'BAD_SIZE'), it('c', 'WARNING', 'OVERLAP')];
+  assert.deepEqual(L.nextStep(items, {}), { step: 1, todo: 3, fix: 0, warnings: 1 });
+  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'ok', 'a|BAD_SIZE': 'fp' }), { step: 1, todo: 1, fix: 1, warnings: 1 });
+  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'ok', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'ok' }), { step: 2, todo: 0, fix: 2, warnings: 1 });
+  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'fp', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'fp' }), { step: 3, todo: 0, fix: 0, warnings: 1 });
+  assert.deepEqual(L.nextStep([], {}), { step: 3, todo: 0, fix: 0, warnings: 0 });
+});

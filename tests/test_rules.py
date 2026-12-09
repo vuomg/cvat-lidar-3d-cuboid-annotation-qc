@@ -323,6 +323,16 @@ class TestPresets(Restore):
         self.assertEqual(svc.ruleset.frame, {"front_axis": "+x", "ground_z": 0.0})
         self.assertFalse(svc.ruleset.modified)
 
+    def test_topic_preset_lowers_the_lidar_threshold_without_touching_the_shared_config(self):
+        svc = qs.QcService(None)
+        self.assertEqual(qc.LOW_FRAC, 0.05)
+        self.assertEqual(svc.ruleset.defaults["LOW_FRAC"], 0.05)          # la mac dinh cua bo luat, khong phai "da chinh"
+        self.assertFalse(svc.ruleset.modified)
+        svc.select_preset("nuscenes")                                      # cung config_nuscenes.json: phai giu 0.2
+        self.assertEqual(qc.LOW_FRAC, 0.2)
+        svc.select_preset("n2_04c")
+        self.assertEqual(qc.LOW_FRAC, 0.05)
+
     def test_guideline_v1_is_still_available(self):
         svc = qs.QcService(None, preset="guideline_v1")
         self.assertEqual(svc.preset_id, "guideline_v1")

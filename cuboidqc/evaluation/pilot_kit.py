@@ -5,6 +5,8 @@ Y tuong: moi task = mot canh demo (data/demo_scene-*) da bi chen loi. Annotator 
 mot nhom CO dung tool (extension QC). Reviewer TU DONG so voi gold (nhan goc truoc khi chen loi) va tra task ve neu con loi:
   - loi chen chua sua (IoU 3D co huong cua box < ACCEPT_INJECTED) hoac box ma / box trung chua xoa;
   - hoac lam hong box dung (IoU 3D co huong < ACCEPT_UNCHANGED).
+Reviewer CHI noi con bao nhieu box sai, khong chi frame / doi tuong; sau MAX_ROUNDS lan nop ma chua dat thi dong task (van nam trong bao cao).
+Loi chen gom ca loai 4 rule cua de KHONG kiem (dich box): bao cao dem rieng, de pilot khong thien vi tool.
 So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIEN = "IoU truoc/sau" cua tung nhom (xem docs/PILOT.md).
 
   python -m cuboidqc.evaluation.pilot_kit plan   --annotators A1,A2 [--seed 1]    # data/pilot/plan.csv (can bang, ghep cap theo canh)
@@ -32,8 +34,11 @@ from cuboidqc.cvat import adapter as ca
 PILOT_DIR = paths.DATA / "pilot"
 ACCEPT_INJECTED = 0.7      # loi chen duoc coi la da sua khi IoU 3D co huong voi gold >= 0.7
 ACCEPT_UNCHANGED = 0.5     # box dung khong duoc bi lam hong: IoU 3D co huong voi gold >= 0.5
+MAX_ROUNDS = 3             # so lan nop toi da cua mot task
 PLAN_COLS = ["task", "scene", "annotator", "group"]
-ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved", "time"]
+MISS_COLS = ["miss_rule", "miss_other", "damaged"]     # loi chen con sot (4 rule kiem / ngoai 4 rule), box dung bi lam hong
+ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved"] + MISS_COLS + ["time"]
+LOG_COLS = ["task_id", "group", "annotator_id", "rounds_returned", "iou3d_mean", "iou_final", "minutes", "accepted"] + MISS_COLS
 PILOT_ISSUES = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED")      # 4 rule cua de (bo luat n2_04c)
 
 
@@ -53,6 +58,16 @@ def plan(scenes, annotators, seed=1, prefix="pilot"):
         for who, group in ((baseline, "baseline"), (tool, "tool")):
             rows.append({"task": "%s|%s|%s|%s" % (prefix, scene, who, group), "scene": scene, "annotator": who, "group": group})
     return rows
+
+
+def plan_warnings(n_scenes, n_annotators):
+    """Canh bao thiet ke truoc khi tao task. Phep hoan vi dau tren n cap co p hai phia nho nhat 2^(1-n)."""
+    out = []
+    if 2.0 ** (1 - n_scenes) >= 0.05:
+        out.append("chi %d canh (cap): p nho nhat co the la %.3f, khong bao gio dat p<0,05; can it nhat 6 canh" % (n_scenes, 2.0 ** (1 - n_scenes)))
+    if n_scenes % (2 * n_annotators):
+        out.append("so task baseline / tool khong deu giua cac nguoi; dung boi so cua %d canh" % (2 * n_annotators))
+    return out
 
 
 def write_csv(path, cols, rows):
@@ -78,18 +93,7 @@ def load_scene(scene_dir):
     if os.path.exists(inj_path):
         with open(inj_path, encoding="utf-8") as f:
             injected = json.load(f)
-    return restrict(neutral, injected)
-
-
-def restrict(neutral, injected):
-    """Bo cac loi chen ma 4 rule cua de khong kiem (vd. dich box): tra box ve points goc va xoa khoi so loi."""
-    drop = [i for i in injected if i["expect_issue"] not in PILOT_ISSUES and i.get("original_points")]
-    orig = {(i["track"], i["frame"]): i["original_points"] for i in drop}
-    for t in neutral["tracks"]:
-        for s in t["shapes"]:
-            if (t["key"], s["frame"]) in orig:
-                s["points"] = orig[(t["key"], s["frame"])]
-    return neutral, [i for i in injected if i["expect_issue"] in PILOT_ISSUES]
+    return neutral, injected
 
 
 def frame_prefix(scene):
@@ -178,7 +182,7 @@ def ui_ids(annotations):
 
 
 def evaluate(neutral, injected, track_ids, annotations):
-    """Reviewer tu dong. Tra dict(accepted, iou3d_mean, bad=[{key, frame, object_id, why}], n_boxes)."""
+    """Reviewer tu dong. Tra dict(accepted, iou3d_mean, bad=[{key, frame, object_id, why}], missed={rule, other, damaged}, n_boxes)."""
     gold, bad_shape, remove = gold_of(neutral, injected)
     by_id = {tr["id"]: tr for tr in annotations.get("tracks", [])}
     ids = ui_ids(annotations)
@@ -201,13 +205,20 @@ def evaluate(neutral, injected, track_ids, annotations):
         if tid in by_id and any(not s.get("outside") for s in by_id[tid]["shapes"]):
             first = min(s["frame"] for s in by_id[tid]["shapes"])
             bad.append({"key": key, "frame": first, "object_id": ids.get(tid), "why": "box thua (ma / trung) chua xoa", "iou": 0.0})
-    return {"accepted": not bad, "iou3d_mean": sum(ious) / len(ious) if ious else 0.0,
+    issue = {(i["track"], i["frame"]): i["expect_issue"] for i in injected}
+    issue_of_track = {i["track"]: i["expect_issue"] for i in injected}
+    missed = {"rule": 0, "other": 0, "damaged": 0}
+    for b in bad:
+        found = issue_of_track.get(b["key"]) if b["key"] in remove else issue.get((b["key"], b["frame"]))
+        missed["damaged" if found is None else "rule" if found in PILOT_ISSUES else "other"] += 1
+    return {"missed": missed, "accepted": not bad, "iou3d_mean": sum(ious) / len(ious) if ious else 0.0,
             "iou_err_mean": sum(ious_err) / len(ious_err) if ious_err else 1.0, "bad": bad, "n_boxes": len(ious)}
 
 
 # ------------------------------------------------------------------ nhat ky vong va bao cao
 def log_rounds(rows):
-    """rounds.csv -> {task: {rounds_returned, iou_first, iou_final, iou_err_first, accepted, t_first}}.
+    """rounds.csv -> {task: {rounds_returned, iou_first, iou_final, iou_err_first, accepted, done, t_first, miss_*}}.
+    done = da duoc nhan hoac da nop du MAX_ROUNDS lan. miss_* lay tu LAN NOP DAU TIEN.
     iou_* = IoU 3D tren MOI box; iou_err_* = chi tren cac box bi chen loi (nhay hon vi hau het box von dung)."""
     by = defaultdict(list)
     for r in rows:
@@ -216,30 +227,33 @@ def log_rounds(rows):
     for task, rs in by.items():
         rs.sort(key=lambda r: int(r["round"]))
         first_ok = next((i for i, r in enumerate(rs) if r["accepted"] == "1"), None)
+        miss = {k: int(rs[0].get(k) or 0) for k in MISS_COLS}
         out[task] = {"rounds_returned": first_ok if first_ok is not None else len(rs), "accepted": first_ok is not None,
                      "iou_first": float(rs[0]["iou3d_mean"]), "iou_final": float(rs[first_ok if first_ok is not None else -1]["iou3d_mean"]),
                      "iou_err_first": float(rs[0].get("iou_err") or rs[0]["iou3d_mean"]),
                      "iou_err_final": float(rs[first_ok if first_ok is not None else -1].get("iou_err") or rs[0]["iou3d_mean"]),
-                     "t_first": float(rs[0]["time"])}
+                     "t_first": float(rs[0]["time"]), "done": first_ok is not None or len(rs) >= MAX_ROUNDS}
+        out[task].update(miss)
     return out
 
 
 def build_log(plan_rows, round_rows, started=None, on="all"):
-    """pilot_log.csv cho pilot_metrics: chi lay task DA DUOC NHAN. iou3d_mean = IoU cua LAN NOP DAU TIEN (truoc khi reviewer gop y);
+    """pilot_log.csv cho pilot_metrics: lay task DA XONG (duoc nhan hoac bi dong sau MAX_ROUNDS). iou3d_mean = IoU cua LAN NOP DAU TIEN (truoc khi reviewer gop y);
     on="all": tren moi box; on="err": chi tren cac box bi chen loi."""
     stats = log_rounds(round_rows)
     started = started or {}
     out = []
     for p in plan_rows:
         s = stats.get(p["task"])
-        if not s or not s["accepted"]:
+        if not s or not s["done"]:
             continue
         minutes = ""
         if p["task"] in started:
             minutes = round(max(0.0, (s["t_first"] - float(started[p["task"]])) / 60.0), 1)
         out.append({"task_id": p["scene"], "group": p["group"], "annotator_id": p["annotator"], "rounds_returned": s["rounds_returned"],
                     "iou3d_mean": round(s["iou_err_first" if on == "err" else "iou_first"], 4),
-                    "iou_final": round(s["iou_err_final" if on == "err" else "iou_final"], 4), "minutes": minutes})
+                    "iou_final": round(s["iou_err_final" if on == "err" else "iou_final"], 4), "minutes": minutes,
+                    "accepted": int(s["accepted"]), **{k: s[k] for k in MISS_COLS}})
     return out
 
 
@@ -272,6 +286,8 @@ def cmd_plan(a):
     scenes = a.scenes.split(",") if a.scenes else _scenes()
     rows = plan(scenes, [x.strip() for x in a.annotators.split(",")], a.seed, getattr(a, "prefix", "pilot"))
     write_csv(str(PILOT_DIR / "plan.csv"), PLAN_COLS, rows)
+    for w in plan_warnings(len(scenes), len({r["annotator"] for r in rows})):
+        print("CANH BAO:", w)
     print("Da ghi %s (%d task, %d canh)" % (PILOT_DIR / "plan.csv", len(rows), len(scenes)))
     for who in sorted({r["annotator"] for r in rows}):
         mine = [r for r in rows if r["annotator"] == who]
@@ -333,13 +349,19 @@ def cmd_review(a, client=None):
     mine = [r for r in rows if r["task"] == a.task]
     if any(r["accepted"] == "1" for r in mine):
         raise SystemExit("Task nay da duoc nhan o vong %d: khong cham them." % min(int(r["round"]) for r in mine if r["accepted"] == "1"))
+    if len(mine) >= MAX_ROUNDS:
+        raise SystemExit("Task nay da dong sau %d lan nop: khong cham them." % MAX_ROUNDS)
     rows.append({"task": a.task, "round": len(mine) + 1, "accepted": int(res["accepted"]), "iou3d_mean": round(res["iou3d_mean"], 4),
-                 "iou_err": round(res["iou_err_mean"], 4), "unresolved": len(res["bad"]), "time": time.time()})
+                 "iou_err": round(res["iou_err_mean"], 4), "unresolved": len(res["bad"]), "time": time.time(),
+                 "miss_rule": res["missed"]["rule"], "miss_other": res["missed"]["other"], "damaged": res["missed"]["damaged"]})
     write_csv(rounds_path, ROUND_COLS, rows)
-    print("Vong %d: %s | IoU 3D TB %.3f (rieng box bi chen loi: %.3f) | %d box con loi" %
-          (len(mine) + 1, "NHAN" if res["accepted"] else "TRA LAI", res["iou3d_mean"], res["iou_err_mean"], len(res["bad"])))
-    for b in res["bad"]:
-        print("   - frame %d, doi tuong #%s: %s" % (b["frame"], b["object_id"], b["why"]))
+    # chi in so luong: neu chi frame / doi tuong thi tu vong 2 ai cung sua duoc, so vong khong con y nghia
+    left = MAX_ROUNDS - len(mine) - 1
+    if res["accepted"]:
+        print("Vong %d: NHAN" % (len(mine) + 1))
+    else:
+        print("Vong %d: TRA LAI | con %d box sai | %s" %
+              (len(mine) + 1, len(res["bad"]), "con %d lan nop" % left if left else "DONG TASK (het luot nop)"))
     return res
 
 
@@ -353,13 +375,24 @@ def cmd_report(a):
     for on, name, title in (("all", "pilot_log.csv", "IoU 3D tren MOI box"), ("err", "pilot_log_err.csv", "IoU 3D chi tren cac box bi chen loi")):
         log = build_log(plan_rows, rounds, started, on)
         out = str(PILOT_DIR / name)
-        write_csv(out, ["task_id", "group", "annotator_id", "rounds_returned", "iou3d_mean", "iou_final", "minutes"], log)
-        print("=== %s: %s (%d task da duoc nhan) ===" % (name, title, len(log)))
+        write_csv(out, LOG_COLS, log)
+        print("=== %s: %s (%d task da xong) ===" % (name, title, len(log)))
         if not log:
-            print("Chua co task nao duoc nhan.")
+            print("Chua co task nao xong.")
             continue
         sys.argv = ["pilot_metrics", out, "--out", out.replace(".csv", "_result.md")]
         pilot_metrics.main()
+    print_missed(build_log(plan_rows, rounds, started))
+
+
+def print_missed(log):
+    """Trung binh moi task, LAN NOP DAU TIEN, theo nhom: loi chen con sot va box dung bi lam hong."""
+    for group in ("baseline", "tool"):
+        rs = [r for r in log if r["group"] == group]
+        if rs:
+            avg = {k: sum(r[k] for r in rs) / len(rs) for k in MISS_COLS}
+            print("%-8s lan nop dau: sot %.2f loi thuoc 4 rule, %.2f loi ngoai 4 rule, lam hong %.2f box dung | duoc nhan %d/%d task" %
+                  (group, avg["miss_rule"], avg["miss_other"], avg["damaged"], sum(r["accepted"] for r in rs), len(rs)))
 
 
 def main():

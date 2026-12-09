@@ -356,6 +356,20 @@
     return `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
   }
 
+  /** Viec tiep theo sau khi quet. Chi muc ERROR moi chan: 1 = con loi chua xem, 2 = con loi that phai sua roi quet lai, 3 = nop duoc. */
+  function nextStep(items, verdicts) {
+    let todo = 0, fix = 0, warnings = 0;
+    for (const it of items) {
+      for (const issue of new Set((it.notes || []).map(noteIssue).filter(Boolean))) {
+        const v = verdicts[verdictKey(it.token, issue)];
+        if (it.severity !== 'ERROR') warnings++;
+        else if (v === 'ok') fix++;
+        else if (v !== 'fp') todo++;
+      }
+    }
+    return { step: todo ? 1 : fix ? 2 : 3, todo, fix, warnings };
+  }
+
   function filterItems(items, f) {
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
@@ -363,5 +377,5 @@
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
            uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, wilson, noteIssue, verdictKey, verdictSummary, verdictCsv, deviationOf, verdictJson, actionOf,
-           commonIssues, footText };
+           commonIssues, footText, nextStep };
 });

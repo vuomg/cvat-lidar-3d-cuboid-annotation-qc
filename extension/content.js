@@ -233,6 +233,9 @@
     .strip > span.sm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lnk { background: none; border: 0; color: var(--warn); cursor: pointer; font-size: 11.5px; padding: 2px 4px; }
     .warnpop { margin: 0 14px 8px; padding: 8px 10px; background: #2a2412; border: 1px solid #4a3d16; border-radius: 8px; color: #ffd27a; font-size: 11.5px; line-height: 1.5; max-height: 120px; overflow: auto; }
+    .step { margin: 0 12px 6px; padding: 5px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 650; background: #3a2a2d; color: #ffb3b3; cursor: help; }
+    .step.s2 { background: #3a3320; color: var(--warn); }
+    .step.s3 { background: #1b3b2b; color: #a8f0cc; }
     .tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 12px 6px; }
     .tools .cnt { color: var(--tx); font-size: 11.5px; min-width: 70px; text-align: center; }
     .nav { display: inline-flex; align-items: center; gap: 4px; }
@@ -723,6 +726,17 @@
     const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi.'),
       h('button', { class: 'b sm', onclick: run }, 'Chạy lại')) : null;
 
+    // ---- viec tiep theo: nguoi dung khong phai tu doan sau khi quet xong
+    const next = r ? L.nextStep(r.items, state.verdicts) : null;
+    const STEPS = { 1: () => `Bước 1: xem ${next.todo} lỗi, đánh Đúng hoặc Sai`, 2: () => `Bước 2: sửa ${next.fix} lỗi, Ctrl+S, Chạy lại QC`,
+                    3: () => 'Bước 3: soát box thiếu rồi nộp' };
+    const stepBar = next ? h('div', { class: 'step s' + next.step, title: [
+      '1. Bấm từng lỗi để tới box. Lỗi thật: Đúng. Báo nhầm: Sai.',
+      '2. Sửa box trong CVAT, Ctrl+S, rồi Chạy lại QC cho đến khi hết lỗi.',
+      '3. Soát bằng mắt box còn thiếu (tool không bắt được).',
+      'Nộp: Menu > Change job state > Completed, rồi giao job sang stage Validation.',
+      `Cảnh báo (${next.warnings}) không bắt buộc xử lý.`].join(NL) }, STEPS[next.step]()) : null;
+
     // ---- thanh cong cu: loc loai loi, kieu nhom, dieu huong
     const counts = issueCounts();
     const issueSel = r && issues.length ? h('select', { title: 'Lọc theo loại lỗi',
@@ -819,7 +833,8 @@
       h('div', { class: 'foot' },
         h('div', { class: 'tx', title: `${r.summary.flagged} mục cần xem. ${r.stats.suggestions} box gợi ý (QC_SUGGESTION) sẽ được thêm khi ghi.` },
           L.footText(r)),
-        h('button', { class: 'b write', disabled: !canWrite, onclick: write }, 'Ghi vào job')) :
+        h('button', { class: 'b sm ghost', disabled: !canWrite, onclick: write,
+                      title: 'Chỉ cần khi trả bài cho người không dùng extension: thêm cờ và box gợi ý vào job' }, 'Ghi vào job')) :
       h('div', { class: 'foot' }, h('div', { class: 'tx', title: 'Chưa ghi được vào job, xem mục lưu ý. Cờ chỉ mang tính tham khảo.' },
         'Chỉ xem: thiếu label hoặc thuộc tính'))) : null;
 
@@ -827,7 +842,7 @@
     applyLayout();
     const oldList = els.panel.querySelector('.list');
     const scrolled = oldList ? oldList.scrollTop : 0;
-    put(els.panel, header, acts, ...status, strip, warnPop, staleBox, tools, review, list, foot, els.rz);
+    put(els.panel, header, acts, ...status, stepBar, strip, warnPop, staleBox, tools, review, list, foot, els.rz);
     list.scrollTop = scrolled;
     if (state.scrollToActive) {                                   // sau khi bam Truoc/Sau: dua muc dang chon vao tam nhin
       state.scrollToActive = false;

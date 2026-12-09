@@ -1,6 +1,6 @@
 # Quy trinh pilot: QC cuboid 3D (N2-04C)
 
-> **Muon co so do dau tien trong mot buoi?** Dung ban rut gon [`PILOT_MINI.md`](PILOT_MINI.md) (2 nguoi, 6 canh nuScenes co loi chen, reviewer tu dong): `python -m cuboidqc.evaluation.pilot_kit`.
+> **Muon co so do dau tien trong mot buoi?** Dung ban rut gon [`PILOT_MINI.md`](PILOT_MINI.md) (4 người, 8 cảnh nuScenes có lỗi cấy, reviewer tự động): `python -m cuboidqc.evaluation.pilot_kit`.
 
 Muc tieu: chung minh bang so lieu that rang cong cu giam **so vong bi tra lai** va tang **IoU 3D** cua nhan cuoi.
 

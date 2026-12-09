@@ -12,6 +12,9 @@
   "ground_z": 0.0,
   "note": "Nhãn nuScenes ghi trong hệ ego (x về phía trước)."
  },
+ "values": {
+  "LOW_FRAC": 0.05
+ },
  "disabled": [
   "BOX_OFFSET",
   "TRACK_SIZE_DRIFT",

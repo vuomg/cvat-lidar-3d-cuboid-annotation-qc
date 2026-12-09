@@ -119,26 +119,51 @@ class TestGoldAndIou(unittest.TestCase):
         self.assertEqual(m["A"], 1)
 
 
+def add_offset(d, neutral, injected):
+    """Chen them mot loi dich box (4 rule cua de khong kiem) vao track B frame 0."""
+    good = neutral["tracks"][1]["shapes"][0]["points"]
+    neutral["tracks"][1]["shapes"][0]["points"] = pts(33)
+    injected.append({"kind": "offset_car", "expect_issue": "BOX_OFFSET", "track": "B", "frame": 0, "original_points": good})
+    for name, obj in (("annotations.json", neutral), ("injected.json", injected)):
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            json.dump(obj, f)
+
+
 class TestPilotScope(unittest.TestCase):
-    """Loi chen ma bo luat n2_04c khong kiem (dich box) phai duoc bo khoi pilot; ten frame phai rieng theo canh."""
+    """Pilot giu CA loi ngoai 4 rule (neu khong thi thien vi tool); ten frame phai rieng theo canh."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def test_offset_injection_is_restored_and_dropped(self):
+    def test_errors_outside_the_four_rules_are_kept_and_counted_apart(self):
         d = os.path.join(self.tmp.name, "demo_scene-0002")
         neutral, injected = make_scene(d)
-        good = neutral["tracks"][1]["shapes"][0]["points"]
-        neutral["tracks"][1]["shapes"][0]["points"] = pts(33)
-        injected.append({"kind": "offset_car", "expect_issue": "BOX_OFFSET", "track": "B", "frame": 0, "original_points": good})
-        for name, obj in (("annotations.json", neutral), ("injected.json", injected)):
-            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-                json.dump(obj, f)
+        add_offset(d, neutral, injected)
         n2, inj2 = pk.load_scene(d)
-        self.assertEqual(n2["tracks"][1]["shapes"][0]["points"], good)
-        self.assertEqual({i["expect_issue"] for i in inj2}, {"BAD_SIZE", "OVERLAP", "LOW_LIDAR_PTS"})
-        self.assertNotIn(("B", 0), pk.gold_of(n2, inj2)[1])
+        self.assertEqual(n2["tracks"][1]["shapes"][0]["points"], pts(33))          # loi van con trong task
+        self.assertIn("BOX_OFFSET", {i["expect_issue"] for i in inj2})
+        self.assertIn(("B", 0), pk.gold_of(n2, inj2)[1])
+        ann = annotations_of(n2)
+        r = pk.evaluate(n2, inj2, pk.match_tracks(n2, ann), ann)
+        self.assertEqual(r["missed"], {"rule": 3, "other": 1, "damaged": 0})
+
+    def test_damaged_good_box_is_counted_as_damage_not_as_missed_error(self):
+        d = os.path.join(self.tmp.name, "demo_scene-0002")
+        neutral, injected = make_scene(d)
+        ann = annotations_of(neutral, drop=("dup1", "ghost1"))
+        ids = pk.match_tracks(neutral, annotations_of(neutral))
+        ann["tracks"][0]["shapes"][1]["points"] = pts(11)
+        ann["tracks"][1]["shapes"][0]["points"] = pts(34)
+        self.assertEqual(pk.evaluate(neutral, injected, ids, ann)["missed"], {"rule": 0, "other": 0, "damaged": 1})
+
+    def test_plan_warnings(self):
+        few = pk.plan_warnings(4, 4)
+        self.assertTrue(any("p<0,05" in w for w in few), few)
+        self.assertTrue(any("p<0,05" in w for w in pk.plan_warnings(5, 2)))
+        self.assertFalse(any("p<0,05" in w for w in pk.plan_warnings(6, 2)))
+        self.assertTrue(any("khong deu" in w for w in pk.plan_warnings(6, 4)))
+        self.assertEqual(pk.plan_warnings(8, 4), [])
 
     def test_pilot_issues_are_the_checks_enabled_by_the_preset(self):
         from cuboidqc import paths
@@ -256,6 +281,17 @@ class TestRoundLog(unittest.TestCase):
         self.assertEqual(log[1]["minutes"], "")
         self.assertEqual(log[0]["task_id"], "s1")                                                # ghep cap theo canh
 
+    def test_task_closed_after_max_rounds_stays_in_the_log(self):
+        rows = [{"task": "T4", "round": str(i + 1), "accepted": "0", "iou3d_mean": str(0.5 + i / 10), "iou_err": "0.1", "unresolved": "2",
+                 "miss_rule": "1", "miss_other": "1", "damaged": "0", "time": str(100 + i)} for i in range(pk.MAX_ROUNDS)]
+        s = pk.log_rounds(rows)["T4"]
+        self.assertEqual((s["done"], s["accepted"], s["rounds_returned"]), (True, False, pk.MAX_ROUNDS))
+        log = pk.build_log([{"task": "T4", "scene": "s1", "annotator": "A1", "group": "baseline"}], rows)
+        self.assertEqual(len(log), 1)                                      # bo task that bai la thien vi nhom lam kem
+        self.assertEqual((log[0]["accepted"], log[0]["miss_rule"], log[0]["miss_other"], log[0]["damaged"]), (0, 1, 1, 0))
+        self.assertAlmostEqual(log[0]["iou_final"], 0.5 + (pk.MAX_ROUNDS - 1) / 10)
+        self.assertFalse(pk.log_rounds(rows[:-1])["T4"]["done"])
+
     def test_error_only_iou_log(self):
         plan = [{"task": "T1", "scene": "s1", "annotator": "A1", "group": "baseline"}]
         log = pk.build_log(plan, self.rows(), on="err")
@@ -348,6 +384,31 @@ class TestEndToEnd(unittest.TestCase):
         err = pk.build_log(plan, pk.read_csv(str(pk.PILOT_DIR / "rounds.csv")), on="err")
         self.assertLess(err[0]["iou3d_mean"], log[0]["iou3d_mean"])        # rieng box bi chen loi: thap hon (nhay hon) so voi trung binh moi box
 
+    def test_review_does_not_reveal_where_the_errors_are_and_closes_the_task(self):
+        import contextlib
+
+        class A:
+            annotators, scenes, seed = "A1,A2", "scene-0001", 1
+        pk.cmd_plan(A)
+        cvat = FakeCvat()
+        pk.cmd_setup(A, client=cvat)
+
+        class R:
+            task = pk.read_csv(str(pk.PILOT_DIR / "plan.csv"))[0]["task"]
+        for i in range(pk.MAX_ROUNDS):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                pk.cmd_review(R, client=cvat)
+            out = buf.getvalue()
+            self.assertIn("con 3 box sai", out)
+            for leak in ("frame", "#", "IoU", "box thua", "chua khop"):
+                self.assertNotIn(leak, out)
+        self.assertIn("DONG TASK", out)
+        with self.assertRaises(SystemExit):
+            pk.cmd_review(R, client=cvat)
+        row = pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))[0]
+        self.assertEqual((row["miss_rule"], row["miss_other"], row["damaged"]), ("3", "0", "0"))
+
     def test_setup_is_idempotent(self):
         class A:
             annotators, scenes, seed = "A1,A2", "scene-0001", 1
@@ -381,6 +442,7 @@ class TestEndToEnd(unittest.TestCase):
         allb = {r["task_id"] + r["group"]: float(r["iou3d_mean"]) for r in pk.read_csv(str(pk.PILOT_DIR / "pilot_log.csv"))}
         self.assertTrue(all(err[k] < allb[k] for k in err))                # rieng box bi chen loi thap hon trung binh moi box
         self.assertIn("pilot_log_err.csv", buf.getvalue())
+        self.assertIn("ngoai 4 rule", buf.getvalue())
         self.assertTrue(os.path.exists(str(pk.PILOT_DIR / "pilot_log_result.md")))
 
     def test_review_unknown_task_exits(self):

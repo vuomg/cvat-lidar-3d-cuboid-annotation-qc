@@ -1,7 +1,7 @@
 # Quy trình gán nhãn cuboid 3D và vị trí của bước QC
 
 Bước 1 theo góp ý của mentor: tìm hiểu quy trình chuẩn từ đầu đến cuối, rồi mới thiết kế bước QC.
-Tra cứu ngày 04/12/2026. Mục 1–3 lấy từ tài liệu (nguồn ở cuối, số trong ngoặc vuông). Mục 4 là **đề xuất của nhóm**, chưa được mentor duyệt, chưa chạy thử.
+Tra cứu ngày 04/12/2026, bổ sung 09/12/2026. Mục 1–3 lấy từ tài liệu (nguồn ở cuối, số trong ngoặc vuông). Mục 4 là **đề xuất của nhóm**, chưa được mentor duyệt, chưa chạy thử.
 
 ## 1. Quy trình theo tài liệu CVAT [1]
 
@@ -27,7 +27,7 @@ Stage không phải là role [2]:
 | Acceptance | Không thêm quyền, chỉ đánh dấu job đã xong |
 
 Review thủ công [3]: validator tạo issue trên frame; người sửa ghi comment và bấm **Resolve** (mở lại bằng **Reopen**); sửa xong thì đổi state sang **Complete**.
-"Trả lại" được thực hiện bằng cách giao lại job về stage Annotation [1][3]. Các trang đã đọc không định nghĩa đầy đủ các giá trị state.
+"Trả lại" được thực hiện bằng cách giao lại job về stage Annotation [1][3].
 
 ### Giới hạn của CVAT với dữ liệu 3D (quan trọng)
 - Trang Manual QA ghi: *"The Review mode is not applicable for 3D tasks."* [3]
@@ -63,27 +63,44 @@ Quy định trong hướng dẫn annotator [5]:
 
 ```mermaid
 flowchart TD
-    A[Chốt guideline, class, ngưỡng QC] --> B[Chia task, giao job - Annotation]
-    B --> C[Annotator gán nhãn]
-    C --> D[Chạy QC tự động]
-    D --> E{Còn cờ ERROR<br/>chưa xử lý?}
-    E -- Có --> F[Sửa, hoặc ghi lý do cờ báo nhầm]
-    F --> D
-    E -- Không --> G[Nộp - stage Validation]
-    G --> H[Reviewer xem cờ còn lại và soát các lỗi tool không bắt được]
-    H --> I{Đạt?}
-    I -- Không: trả lại, đếm 1 vòng --> C
-    I -- Đạt --> J[Acceptance - Export]
-    J --> K[Thống kê cờ đúng/nhầm, lỗi lọt]
-    K --> A
+    A[Annotator gán nhãn xong, Ctrl+S] --> B[Chạy QC]
+    B --> C{Còn lỗi ERROR<br/>chưa xem?}
+    C -- Có --> D[Bấm từng lỗi: Đúng hoặc Sai]
+    D --> C
+    C -- Không --> E{Có lỗi đánh Đúng?}
+    E -- Có --> F[Sửa box, Ctrl+S]
+    F --> B
+    E -- Không --> G[Soát bằng mắt box thiếu]
+    G --> H[Đổi state Completed, giao sang stage Validation]
+    H --> I[Reviewer chạy QC, xem file xuất cờ Sai, soát mẫu]
+    I --> J{Đạt?}
+    J -- Không: state Rejected, giao về Annotation, đếm 1 vòng --> A
+    J -- Đạt --> K[Stage Acceptance, export]
 ```
+
+### Người gán, sau khi bấm Chạy QC
+1. **Xem từng lỗi** (ERROR trước): bấm dòng để tới box. Lỗi thật đánh `Đúng`, báo nhầm đánh `Sai`.
+2. **Sửa** box có lỗi thật trong CVAT, `Ctrl+S`, **Chạy lại QC**. Lặp đến khi không còn lỗi chưa xử lý.
+3. **Soát bằng mắt** box còn thiếu: 4 rule không phát hiện được.
+4. **Nộp:** *Menu > Change job state > Completed* [3]; owner/maintainer giao job sang stage `Validation` [2][3].
+   Nếu có cờ đánh `Sai`, bấm `Xuất` và gửi kèm.
+
+Cảnh báo (WARNING) không bắt buộc xử lý.
+
+### Reviewer
+1. Chạy QC lại trên job đã nộp.
+2. Đối chiếu file xuất của người gán, xem lại các cờ đánh `Sai`, soát thêm một số frame.
+3. Đạt: stage `Acceptance`. Không đạt: state `Rejected`, giao lại stage `Annotation`, tính **một vòng trả lại**.
+   Nếu người nhận không dùng extension thì bấm `Ghi vào job` để cờ nằm trong thuộc tính của box.
+
+State của job có bốn giá trị `new`, `in progress`, `rejected`, `completed` [9]; tài liệu không mô tả thao tác trả lại bằng `rejected`, nên quy ước trên là của nhóm.
 
 | Câu hỏi | Đề xuất | Hiện repo đã có? |
 |---|---|---|
-| QC chạy khi nào | Trước khi nộp (bắt buộc), reviewer chạy lại | Chỉ chạy khi người dùng bấm. **Chưa có** bắt buộc |
-| Điều kiện nộp | Không còn cờ ERROR chưa xử lý | **Chưa có** |
-| Cờ báo nhầm | Đánh dấu ✗ kèm lý do, reviewer xem lại | Có ✓/✗; **chưa có** ô lý do |
-| Reviewer báo lỗi ở đâu | Danh sách cờ trong panel (vì Review mode không dùng cho 3D) | Có panel cờ |
+| QC chạy khi nào | Trước khi nộp, reviewer chạy lại | Chỉ chạy khi người dùng bấm. **Chưa có** bắt buộc |
+| Điều kiện nộp | Không còn lỗi ERROR chưa xử lý | Panel nhắc bước tiếp theo, **không chặn** |
+| Cờ báo nhầm | Đánh `Sai`, reviewer xem lại | Lưu trong trình duyệt của người gán, **phải xuất file** mới chuyển được; chưa có ô lý do |
+| Reviewer báo lỗi ở đâu | Danh sách cờ trong panel (vì Review mode không dùng cho 3D [3]) | Có |
 | Đếm vòng trả lại | Mỗi lần giao lại về Annotation | Chỉ có trong bộ pilot (`pilot_kit`) |
 | Tự động hóa | Webhook `update:job` gọi server QC khi job đổi trạng thái [7] | **Chưa làm** |
 
@@ -106,5 +123,7 @@ Tool không phát hiện được **thiếu box**, nên reviewer vẫn phải so
 5. nuScenes annotator instructions: https://github.com/nutonomy/nuscenes-devkit/blob/master/docs/instructions_nuscenes.md
 6. Caesar et al., nuScenes: A multimodal dataset for autonomous driving: https://arxiv.org/abs/1903.11027
 7. CVAT, Webhooks: https://docs.cvat.ai/docs/administration/community/advanced/webhooks/
+8. pixldata, 3D Point Cloud Annotation (kiểm tra bằng script trước, người chỉ xem mục bị cờ): https://pixldata.com/blog/3d-point-cloud-annotation
+9. CVAT, Vocabulary (State, Stage): https://docs.cvat.ai/docs/getting_started/vocabulary/
 
 Tài liệu CVAT là bản trực tuyến hiện hành, có thể khác phiên bản CVAT đang chạy ở máy nhóm.
