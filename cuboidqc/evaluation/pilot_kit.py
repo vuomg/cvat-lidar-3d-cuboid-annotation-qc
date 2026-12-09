@@ -5,7 +5,8 @@ Y tuong: moi task = mot canh demo (data/demo_scene-*) da bi chen loi. Annotator 
 mot nhom CO dung tool (extension QC). Reviewer TU DONG so voi gold (nhan goc truoc khi chen loi) va tra task ve neu con loi:
   - loi chen chua sua (IoU 3D co huong cua box < ACCEPT_INJECTED) hoac box ma / box trung chua xoa;
   - hoac lam hong box dung (IoU 3D co huong < ACCEPT_UNCHANGED).
-Reviewer CHI noi con bao nhieu box sai, khong chi frame / doi tuong; sau MAX_ROUNDS lan nop ma chua dat thi dong task (van nam trong bao cao).
+Reviewer CHI noi con bao nhieu box sai, khong chi frame / doi tuong. Khong gioi han so lan nop: task chi xong khi duoc nhan;
+task chua duoc nhan khong vao bang so sanh ma duoc liet ke rieng trong bao cao.
 Loi chen gom ca loai 4 rule cua de KHONG kiem (dich box): bao cao dem rieng, de pilot khong thien vi tool.
 So lan bi tra truoc khi duoc nhan = "so vong bi tra lai". IoU 3D lan nop DAU TIEN = "IoU truoc/sau" cua tung nhom (xem docs/PILOT.md).
 
@@ -39,7 +40,6 @@ from cuboidqc.cvat import adapter as ca
 PILOT_DIR = paths.DATA / "pilot"
 ACCEPT_INJECTED = 0.7      # loi chen duoc coi la da sua khi IoU 3D co huong voi gold >= 0.7
 ACCEPT_UNCHANGED = 0.5     # box dung khong duoc bi lam hong: IoU 3D co huong voi gold >= 0.5
-MAX_ROUNDS = 3             # so lan nop toi da cua mot task
 PLAN_COLS = ["task", "scene", "annotator", "group"]
 MISS_COLS = ["miss_rule", "miss_other", "damaged"]     # loi chen con sot (4 rule kiem / ngoai 4 rule), box dung bi lam hong
 ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved"] + MISS_COLS + ["time"]
@@ -245,7 +245,7 @@ def evaluate(neutral, injected, track_ids, annotations):
 # ------------------------------------------------------------------ nhat ky vong va bao cao
 def log_rounds(rows):
     """rounds.csv -> {task: {rounds_returned, iou_first, iou_final, iou_err_first, accepted, done, t_first, miss_*}}.
-    done = da duoc nhan hoac da nop du MAX_ROUNDS lan. miss_* lay tu LAN NOP DAU TIEN.
+    done = da duoc nhan (khong gioi han so lan nop). miss_* lay tu LAN NOP DAU TIEN.
     iou_* = IoU 3D tren MOI box; iou_err_* = chi tren cac box bi chen loi (nhay hon vi hau het box von dung)."""
     by = defaultdict(list)
     for r in rows:
@@ -259,13 +259,13 @@ def log_rounds(rows):
                      "iou_first": float(rs[0]["iou3d_mean"]), "iou_final": float(rs[first_ok if first_ok is not None else -1]["iou3d_mean"]),
                      "iou_err_first": float(rs[0].get("iou_err") or rs[0]["iou3d_mean"]),
                      "iou_err_final": float(rs[first_ok if first_ok is not None else -1].get("iou_err") or rs[0]["iou3d_mean"]),
-                     "t_first": float(rs[0]["time"]), "t_last": float(rs[first_ok if first_ok is not None else -1]["time"]), "done": first_ok is not None or len(rs) >= MAX_ROUNDS}
+                     "t_first": float(rs[0]["time"]), "t_last": float(rs[first_ok if first_ok is not None else -1]["time"]), "done": first_ok is not None}
         out[task].update(miss)
     return out
 
 
 def build_log(plan_rows, round_rows, started=None, on="all"):
-    """pilot_log.csv cho pilot_metrics: lay task DA XONG (duoc nhan hoac bi dong sau MAX_ROUNDS). iou3d_mean = IoU cua LAN NOP DAU TIEN (truoc khi reviewer gop y);
+    """pilot_log.csv cho pilot_metrics: lay task DA XONG (da duoc nhan; task chua nhan xem unfinished()). iou3d_mean = IoU cua LAN NOP DAU TIEN (truoc khi reviewer gop y);
     on="all": tren moi box; on="err": chi tren cac box bi chen loi."""
     stats = log_rounds(round_rows)
     started = started or {}
@@ -278,12 +278,19 @@ def build_log(plan_rows, round_rows, started=None, on="all"):
         if p["task"] in started:
             t0 = float(started[p["task"]])
             minutes = round(max(0.0, (s["t_first"] - t0) / 60.0), 1)           # toi lan nop dau tien
-            total = round(max(0.0, (s["t_last"] - t0) / 60.0), 1)              # toi khi duoc nhan / het luot
+            total = round(max(0.0, (s["t_last"] - t0) / 60.0), 1)              # toi khi duoc nhan
         out.append({"task_id": p["scene"], "group": p["group"], "annotator_id": p["annotator"], "rounds_returned": s["rounds_returned"],
                     "iou3d_mean": round(s["iou_err_first" if on == "err" else "iou_first"], 4),
                     "iou_final": round(s["iou_err_final" if on == "err" else "iou_final"], 4), "minutes": minutes, "minutes_total": total,
                     "accepted": int(s["accepted"]), **{k: s[k] for k in MISS_COLS}})
     return out
+
+
+def unfinished(plan_rows, round_rows):
+    """Task chua duoc nhan, theo thu tu ke hoach -> [(task, so lan da nop)]. Bao rieng: bo im lang se thien vi nhom lam cham."""
+    stats = log_rounds(round_rows)
+    return [(p["task"], stats[p["task"]]["rounds_returned"] if p["task"] in stats else 0)
+            for p in plan_rows if not (p["task"] in stats and stats[p["task"]]["done"])]
 
 
 # ------------------------------------------------------------------ CLI
@@ -440,19 +447,15 @@ def cmd_review(a, client=None):
     mine = [r for r in rows if r["task"] == a.task]
     if any(r["accepted"] == "1" for r in mine):
         raise SystemExit("Task nay da duoc nhan o vong %d: khong cham them." % min(int(r["round"]) for r in mine if r["accepted"] == "1"))
-    if len(mine) >= MAX_ROUNDS:
-        raise SystemExit("Task nay da dong sau %d lan nop: khong cham them." % MAX_ROUNDS)
     rows.append({"task": a.task, "round": len(mine) + 1, "accepted": int(res["accepted"]), "iou3d_mean": round(res["iou3d_mean"], 4),
                  "iou_err": round(res["iou_err_mean"], 4), "unresolved": len(res["bad"]), "time": time.time(),
                  "miss_rule": res["missed"]["rule"], "miss_other": res["missed"]["other"], "damaged": res["missed"]["damaged"]})
     write_csv(rounds_path, ROUND_COLS, rows)
     # chi in so luong: neu chi frame / doi tuong thi tu vong 2 ai cung sua duoc, so vong khong con y nghia
-    left = MAX_ROUNDS - len(mine) - 1
     if res["accepted"]:
         print("Vong %d: NHAN" % (len(mine) + 1))
     else:
-        print("Vong %d: TRA LAI | con %d box sai | %s" %
-              (len(mine) + 1, len(res["bad"]), "con %d lan nop" % left if left else "DONG TASK (het luot nop)"))
+        print("Vong %d: TRA LAI | con %d box sai | sua tiep, Ctrl+S roi nop lai" % (len(mine) + 1, len(res["bad"])))
     return res
 
 
@@ -476,6 +479,11 @@ def cmd_report(a):
     full = build_log(plan_rows, rounds, started)
     print_missed(full)
     print_time(full)
+    left = unfinished(plan_rows, rounds)
+    if left:
+        print("CHUA XONG (khong vao bang so sanh, bao rieng): %d/%d task" % (len(left), len(plan_rows)))
+        for task, n in left:
+            print("  %-40s %s" % (task, "da nop %d lan, chua duoc nhan" % n if n else "chua nop"))
 
 
 def print_time(log):

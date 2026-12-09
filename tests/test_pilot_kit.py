@@ -281,16 +281,15 @@ class TestRoundLog(unittest.TestCase):
         self.assertEqual(log[1]["minutes"], "")
         self.assertEqual(log[0]["task_id"], "s1")                                                # ghep cap theo canh
 
-    def test_task_closed_after_max_rounds_stays_in_the_log(self):
+    def test_unaccepted_task_is_never_closed_and_is_reported_separately(self):
         rows = [{"task": "T4", "round": str(i + 1), "accepted": "0", "iou3d_mean": str(0.5 + i / 10), "iou_err": "0.1", "unresolved": "2",
-                 "miss_rule": "1", "miss_other": "1", "damaged": "0", "time": str(100 + i)} for i in range(pk.MAX_ROUNDS)]
+                 "miss_rule": "1", "miss_other": "1", "damaged": "0", "time": str(100 + i)} for i in range(5)]
         s = pk.log_rounds(rows)["T4"]
-        self.assertEqual((s["done"], s["accepted"], s["rounds_returned"]), (True, False, pk.MAX_ROUNDS))
-        log = pk.build_log([{"task": "T4", "scene": "s1", "annotator": "A1", "group": "baseline"}], rows)
-        self.assertEqual(len(log), 1)                                      # bo task that bai la thien vi nhom lam kem
-        self.assertEqual((log[0]["accepted"], log[0]["miss_rule"], log[0]["miss_other"], log[0]["damaged"]), (0, 1, 1, 0))
-        self.assertAlmostEqual(log[0]["iou_final"], 0.5 + (pk.MAX_ROUNDS - 1) / 10)
-        self.assertFalse(pk.log_rounds(rows[:-1])["T4"]["done"])
+        self.assertEqual((s["done"], s["accepted"], s["rounds_returned"]), (False, False, 5))   # khong gioi han lan nop: chua nhan = chua xong
+        plan = [{"task": "T4", "scene": "s1", "annotator": "A1", "group": "baseline"},
+                {"task": "T5", "scene": "s2", "annotator": "A1", "group": "tool"}]
+        self.assertEqual(pk.build_log(plan, rows), [])                     # chua xong: khong vao bang so sanh
+        self.assertEqual(pk.unfinished(plan, rows), [("T4", 5), ("T5", 0)])  # bao rieng kem so lan da nop
 
     def test_error_only_iou_log(self):
         plan = [{"task": "T1", "scene": "s1", "annotator": "A1", "group": "baseline"}]
@@ -426,7 +425,7 @@ class TestEndToEnd(unittest.TestCase):
         err = pk.build_log(plan, pk.read_csv(str(pk.PILOT_DIR / "rounds.csv")), on="err")
         self.assertLess(err[0]["iou3d_mean"], log[0]["iou3d_mean"])        # rieng box bi chen loi: thap hon (nhay hon) so voi trung binh moi box
 
-    def test_review_does_not_reveal_where_the_errors_are_and_closes_the_task(self):
+    def test_review_does_not_reveal_where_the_errors_are_and_never_closes_the_task(self):
         import contextlib
 
         class A:
@@ -437,7 +436,7 @@ class TestEndToEnd(unittest.TestCase):
 
         class R:
             task = pk.read_csv(str(pk.PILOT_DIR / "plan.csv"))[0]["task"]
-        for i in range(pk.MAX_ROUNDS):
+        for i in range(5):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 pk.cmd_review(R, client=cvat)
@@ -445,9 +444,9 @@ class TestEndToEnd(unittest.TestCase):
             self.assertIn("con 3 box sai", out)
             for leak in ("frame", "#", "IoU", "box thua", "chua khop"):
                 self.assertNotIn(leak, out)
-        self.assertIn("DONG TASK", out)
-        with self.assertRaises(SystemExit):
-            pk.cmd_review(R, client=cvat)
+        self.assertIn("Vong 5: TRA LAI", out)                             # nop lai bao nhieu lan cung duoc cham
+        self.assertNotIn("DONG TASK", out)
+        self.assertEqual(len(pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))), 5)
         row = pk.read_csv(str(pk.PILOT_DIR / "rounds.csv"))[0]
         self.assertEqual((row["miss_rule"], row["miss_other"], row["damaged"]), ("3", "0", "0"))
 
@@ -602,6 +601,23 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIn("pilot_log_err.csv", buf.getvalue())
         self.assertIn("ngoai 4 rule", buf.getvalue())
         self.assertTrue(os.path.exists(str(pk.PILOT_DIR / "pilot_log_result.md")))
+
+    def test_report_lists_unfinished_tasks(self):
+        import contextlib
+        import io
+        plan = pk.plan(["s1", "s2"], ["A1", "A2"])
+        pk.write_csv(str(pk.PILOT_DIR / "plan.csv"), pk.PLAN_COLS, plan)
+        rounds = [{"task": plan[0]["task"], "round": r, "accepted": 0, "iou3d_mean": 0.9, "iou_err": 0.5, "unresolved": 2, "time": 1000 + r}
+                  for r in (1, 2)]
+        pk.write_csv(str(pk.PILOT_DIR / "rounds.csv"), pk.ROUND_COLS, rounds)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pk.cmd_report(None)
+        out = buf.getvalue()
+        self.assertIn("CHUA XONG", out)
+        self.assertIn("%d/%d task" % (len(plan), len(plan)), out)
+        self.assertIn("da nop 2 lan", out)
+        self.assertEqual(out.count("chua nop"), len(plan) - 1)
 
     def test_review_unknown_task_exits(self):
         class R:

@@ -9,12 +9,13 @@ Bản đầy đủ: [`PILOT.md`](PILOT.md). Bộ công cụ: `python -m cuboidqc
 - **Hai nhóm:** `baseline` (không dùng tool) và `tool` (dùng extension). Mỗi cảnh được làm ở cả hai nhóm bởi hai người khác nhau (8 cặp, 16 task, mỗi người 2 + 2).
 - **Reviewer tự động** so với nhãn gốc. Trả lại nếu còn lỗi cấy chưa sửa (IoU 3D có hướng < 0,7), còn box thừa, hoặc box đúng bị làm hỏng (< 0,5).
 - Reviewer **chỉ nói còn bao nhiêu box sai**, không chỉ frame hay đối tượng.
-- **Tối đa 3 lần nộp.** Hết lượt thì đóng task; task đó vẫn nằm trong báo cáo với 3 vòng trả lại.
+- **Không giới hạn số lần nộp.** Bị trả lại thì sửa tiếp và nộp lại cho tới khi được nhận. Task chưa được nhận không vào bảng so sánh;
+  `report` liệt kê riêng các task đó kèm số lần đã nộp, để không âm thầm bỏ task của nhóm làm chậm.
 
 ## Đo gì
 | Chỉ số | Ghi chú |
 |---|---|
-| Số vòng bị trả lại | 0 đến 3 |
+| Số vòng bị trả lại | Từ 0, không có trần |
 | IoU 3D lần nộp đầu | Trên mọi box (`pilot_log.csv`) và riêng box bị cấy lỗi (`pilot_log_err.csv`) |
 | Lỗi còn sót ở lần nộp đầu | Tách riêng loại 4 rule kiểm và loại ngoài 4 rule |
 | Box đúng bị làm hỏng | Cho thấy cờ báo nhầm có khiến người làm sửa sai không |
