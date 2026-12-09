@@ -19,29 +19,12 @@ test('parseJobUrl: frame khong phai so -> 0', () => {
   assert.equal(L.parseJobUrl('http://x/tasks/1/jobs/2?frame=abc').frame, 0);
 });
 
-test('csrfFromCookie', () => {
-  assert.equal(L.csrfFromCookie('a=1; csrftoken=abc%3D123; b=2'), 'abc=123');
-  assert.equal(L.csrfFromCookie('sessionid=zzz'), '');
-  assert.equal(L.csrfFromCookie(''), '');
-  assert.equal(L.csrfFromCookie('xcsrftoken=nope'), '');
-});
-
 test('objectUrl: track va shape', () => {
   assert.equal(L.objectUrl('http://h', 3, 4, { kind: 'track', track_id: 41, frame: 15 }),
     'http://h/tasks/3/jobs/4?frame=15&serverID=41&type=track');
   assert.equal(L.objectUrl('http://h', 3, 4, { kind: 'shape', shape_id: 9, frame: 2 }),
     'http://h/tasks/3/jobs/4?frame=2&serverID=9&type=shape');
   assert.equal(L.objectUrl('http://h', 3, 4, { kind: 'shape', shape_id: null, frame: 2 }), 'http://h/tasks/3/jobs/4?frame=2');
-});
-
-test('planSteps: dung thu tu, bo qua buoc rong', () => {
-  const full = { delete: { shapes: [{ id: 1 }], tracks: [], tags: [] }, update: { shapes: [], tracks: [{ id: 2 }], tags: [] },
-    create: { shapes: [{}], tracks: [], tags: [] } };
-  assert.deepEqual(L.planSteps(full).map((s) => s.action), ['delete', 'update', 'create']);
-  const some = { delete: { shapes: [], tracks: [], tags: [] }, update: { shapes: [], tracks: [{ id: 2 }], tags: [] },
-    create: { shapes: [], tracks: [], tags: [] } };
-  assert.deepEqual(L.planSteps(some).map((s) => s.action), ['update']);
-  assert.deepEqual(L.planSteps({}), []);
 });
 
 test('neededFrames: bo outside va lop khong phai cuboid', () => {
@@ -120,13 +103,13 @@ function fakes(opts = {}) {
 
 test('runQc: chi nap frame con thieu, roi goi /qc voi du lieu dung', async () => {
   const f = fakes({ have: { 1: 3 } });
-  const out = await L.runQc(f, { jobId: 38, origin: 'http://h', policy: 'all' });
+  const out = await L.runQc(f, { jobId: 38, origin: 'http://h' });
   const puts = f.calls.filter((c) => c[0] === 'server' && c[1] === 'PUT').map((c) => c[2]).sort();
   assert.deepEqual(puts, ['/frames/0', '/frames/2']);
   assert.equal(out.uploaded, 2);
   const body = out.result.body;
   assert.deepEqual(body.frame_names, ['0.pcd', '1.pcd', '2.pcd']);
-  assert.equal(body.apply_policy, 'all');
+  assert.equal(body.apply_policy, undefined);
   assert.equal(body.apply, false);
   assert.ok(body.job.startsWith('http://h|job38|D|3'));
   assert.equal(body.labels[0].name, 'Car');
@@ -155,36 +138,6 @@ test('runQc: bao tien do', async () => {
   await L.runQc(f, { jobId: 1, origin: 'o', onProgress: (m) => msgs.push(m) });
   assert.ok(msgs.some((m) => /Nạp point cloud 3\/3/.test(m)));
   assert.ok(msgs.some((m) => /chạy QC/.test(m)));
-});
-
-// ---------- applyPlan ----------
-test('applyPlan: PATCH dung thu tu va dung action', async () => {
-  const sent = [];
-  const cvat = { async patchJson(path, body) { sent.push([path, body]); } };
-  const plan = { delete: { shapes: [{ id: 1 }], tracks: [], tags: [] }, update: { shapes: [], tracks: [{ id: 2 }], tags: [] },
-    create: { shapes: [{ type: 'cuboid' }], tracks: [], tags: [] } };
-  const done = await L.applyPlan(cvat, 36, plan);
-  assert.deepEqual(done, ['delete', 'update', 'create']);
-  assert.deepEqual(sent.map((s) => s[0]), ['/api/jobs/36/annotations?action=delete', '/api/jobs/36/annotations?action=update',
-    '/api/jobs/36/annotations?action=create']);
-});
-
-test('applyPlan: dung o buoc loi va noi ro buoc nao da xong', async () => {
-  const cvat = { async patchJson(path) { if (path.includes('action=update')) throw new Error('HTTP 400'); } };
-  const plan = { delete: { shapes: [{ id: 1 }] }, update: { tracks: [{ id: 2 }] }, create: { shapes: [{}] } };
-  await assert.rejects(L.applyPlan(cvat, 36, plan), (e) => {
-    assert.match(e.message, /bước "update"/);
-    assert.match(e.message, /đã xong: delete/);
-    assert.deepEqual(e.done, ['delete']);
-    return true;
-  });
-});
-
-test('applyPlan: ke hoach rong thi khong goi mang', async () => {
-  let n = 0;
-  const done = await L.applyPlan({ async patchJson() { n++; } }, 1, { delete: {}, update: { shapes: [] }, create: null });
-  assert.deepEqual(done, []);
-  assert.equal(n, 0);
 });
 
 test('uiIdMap: danh so theo [tags, shapes, tracks] nhu giao dien CVAT', () => {
@@ -408,8 +361,7 @@ test('commonIssues: ca nhom cung loai loi thi tra ve de ghi mot lan o dau nhom; 
 });
 
 test('footText: mot dong ngan', () => {
-  const r = { summary: { flagged: 50 }, stats: { suggestions: 37, applied: 5, skipped: 12 } };
-  assert.equal(L.footText(r), '50 mục xem • +37 box gợi ý');
+  assert.equal(L.footText({ summary: { flagged: 50 } }), '50 mục xem');
 });
 
 test('nextStep: con loi chua sua / chua bao nham thi chua nop duoc; canh bao khong chan', () => {

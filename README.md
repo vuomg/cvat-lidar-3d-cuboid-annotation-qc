@@ -66,7 +66,7 @@ Chỉ số của đề tài: **số vòng bị trả lại** và **IoU 3D của 
 ```mermaid
 flowchart LR
     A["Annotator gán nhãn<br/>trong CVAT"] --> B["Chạy QC trước khi nộp<br/>(nút QC)"]
-    B --> C["Sửa lỗi bị cờ<br/>hoặc áp dụng gợi ý an toàn"]
+    B --> C["Sửa lỗi bị cờ,<br/>cờ sai thì Báo nhầm kèm ghi chú"]
     C --> D["Nộp task"]
     D --> E{"Reviewer duyệt"}
     E -->|"Còn lỗi"| F["Trả lại<br/>(+1 vòng bị trả lại)"]
@@ -88,12 +88,12 @@ flowchart TB
     X --> EXT["Extension CVAT"]
     VW --> H{"Người<br/>quyết định"}
     EXT --> H
-    H -->|"Đúng lỗi"| FIX["Sửa hoặc áp dụng<br/>gợi ý an toàn, rồi QC lại"]
-    H -->|"Báo nhầm"| DEC["decisions.csv<br/>đo precision thật"]
+    H -->|"Đúng lỗi"| FIX["Sửa trong CVAT,<br/>rồi QC lại"]
+    H -->|"Báo nhầm"| DEC["Log báo nhầm (CSV)<br/>gửi lead, phân tích"]
 ```
 
 ### 3. Kiến trúc khi dùng trong CVAT
-Extension đọc và ghi bằng phiên đăng nhập sẵn có của trình duyệt; server QC chỉ tính toán và không có quyền vào CVAT.
+Extension chỉ đọc, bằng phiên đăng nhập sẵn có của trình duyệt; server QC chỉ tính toán và không có quyền vào CVAT.
 
 ```mermaid
 flowchart LR
@@ -106,8 +106,7 @@ flowchart LR
     CS["CVAT server<br/>localhost:8080"]
     EX -->|"đọc nhãn và point cloud<br/>(phiên đăng nhập của bạn)"| CS
     EX -->|"nhãn + point cloud"| SV
-    SV -->|"lỗi + kế hoạch ghi"| EX
-    EX -->|"PATCH cờ và gợi ý (CSRF)"| CS
+    SV -->|"danh sách lỗi"| EX
 ```
 
 ### 4. Pipeline đánh giá
@@ -203,7 +202,7 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
   Với dữ liệu của nhóm nên **tính lại profile** từ nhãn đã duyệt.
 - Lỗi lệch vị trí và ít điểm LiDAR có precision thấp (27–31%): nhiều cờ là nhiễu.
 - Kiểm tra hướng ngược cần **ego pose** (không có trong CVAT thô); hướng "phía trước" giả định là +x.
-- Chỉ thử trên nuScenes Mini, CVAT 2.81.1; **ghi cờ vào job bằng extension thật** chưa được kiểm chứng.
+- Chỉ thử trên nuScenes Mini, CVAT 2.81.1; extension trên CVAT thật chưa kiểm hết (xem [`extension/README.md`](extension/README.md)).
 - Mô phỏng pilot ([`docs/PILOT.md`](docs/PILOT.md)) dựa trên giả định, không phải thực nghiệm.
 
 ## Tài liệu
@@ -221,7 +220,7 @@ kích thước theo track) làm hỏng **0** box đúng, còn `all` làm hỏng 
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 323 test (hình học, checker, gợi ý sửa, CVAT, server)
+python -W error::ResourceWarning -m unittest discover -s tests   # 544 test (hình học, checker, gợi ý sửa, CVAT, server)
 node --test extension/test/lib.test.js                           # 26 test JS (logic extension)
 python tests/mutation_check.py                                   # phá code có chủ đích: 42 đột biến, test phải bắt hết
 ```

@@ -11,7 +11,7 @@ API (tat ca tru /health can header X-QC-Token; /rules: luat dang ap dung, chi do
   GET  /frames?job=KEY              -> {have: {"<idx>": so_byte_pcd}}      (frame da co trong cache)
   PUT  /frames/<idx>?job=KEY        body = file .pcd goc                    (nap point cloud)
   POST /qc                          body = JSON {job, annotations, labels, frame_names, apply, apply_policy}
-         -> {summary, items, plan, stats, warnings, can_write, missing_frames}
+         -> {summary, items, plan, stats, warnings, missing_frames}
 """
 import argparse
 import hmac
@@ -34,9 +34,6 @@ from cuboidqc.core import rules as rulemod
 
 VERSION = "0.1"
 MAX_BODY = 96 * 1024 * 1024
-REQUIRED_LABEL = "QC_SUGGESTION"
-LABEL_ATTRS = ("qc_issue", "qc_note")
-SUGGEST_ATTRS = ("issue", "target", "note")
 
 
 class FrameCache:
@@ -146,32 +143,6 @@ class QcService:
                     used.add(s["frame"])
         return sorted(used)
 
-    @staticmethod
-    def schema_problems(labels):
-        """Cac label / attribute can co de GHI ket qua vao CVAT."""
-        by_name = {l["name"]: l for l in labels}
-        problems = []
-        if REQUIRED_LABEL not in by_name:
-            problems.append("Thiếu label %s (cần cho cuboid gợi ý)" % REQUIRED_LABEL)
-        else:
-            have = {a["name"] for a in by_name[REQUIRED_LABEL].get("attributes", [])}
-            miss = [a for a in SUGGEST_ATTRS if a not in have]
-            if miss:
-                problems.append("Label %s thiếu thuộc tính: %s" % (REQUIRED_LABEL, ", ".join(miss)))
-        groups = {}                                   # gom label cung thieu mot bo thuoc tinh thanh MOT thong bao
-        for name, l in by_name.items():
-            if name == REQUIRED_LABEL:
-                continue
-            have = {a["name"] for a in l.get("attributes", [])}
-            miss = tuple(a for a in LABEL_ATTRS if a not in have)
-            if miss:
-                groups.setdefault(miss, []).append(name)
-        for miss, names in groups.items():
-            problems.append("Thiếu thuộc tính %s ở %d label: %s" % (", ".join(miss), len(names), ", ".join(names)))
-        if problems:
-            problems.append("Chưa ghi cờ vào job được (nút Ghi bị khóa) cho đến khi bổ sung label/thuộc tính trên; xem kết quả trong panel vẫn dùng được.")
-        return problems
-
     # ---- chay QC
     def run(self, req):
         with self.ruleset.lock:                                    # luat (bien toan cuc cua qc) khong doi giua chung
@@ -243,14 +214,12 @@ class QcService:
             if abs(zmed - qcrules.GROUND_Z) > 0.5:
                 warnings.append("Mặt đất ước lượng từ điểm LiDAR ở z≈%.2f m, khác thiết lập %.2f m (hệ tọa độ): đang dùng giá trị ước lượng. "
                                 "Nếu dữ liệu luôn như vậy, sửa \"Độ cao mặt đất\" trong Hệ tọa độ." % (zmed, qcrules.GROUND_Z))
-        problems = self.schema_problems(labels)
-        warnings += problems
         return {
             "summary": {"cuboids": len(result["job"]["anns"]), "flagged": len(items),
                         "by_issue": dict(Counter(i for it in items for i in it["issues"])),
                         "by_severity": dict(Counter(it["severity"] for it in items))},
             "items": items, "plan": plan, "stats": plan["stats"], "warnings": warnings,
-            "can_write": not problems, "missing_frames": [],
+            "missing_frames": [],
         }
 
 

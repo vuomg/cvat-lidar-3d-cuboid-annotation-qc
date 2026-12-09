@@ -4,9 +4,9 @@
 Viết test trước khi sửa lỗi. Trước khi báo xong phải chạy cả ba bộ và cả ba phải qua:
 
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 550 test Python
-node --test extension/test/lib.test.js extension/test/syntax.test.js   # 52 test JS
-python tests/mutation_check.py                                   # 112 đột biến, test phải bắt hết
+python -W error::ResourceWarning -m unittest discover -s tests   # 544 test Python
+node --test extension/test/lib.test.js extension/test/syntax.test.js   # 48 test JS
+python tests/mutation_check.py                                   # 110 đột biến, test phải bắt hết
 ```
 
 ## Setup
@@ -22,13 +22,11 @@ Ba bộ test trên **không** chạy extension trong trình duyệt. Phần đó
 2. Đầu phiên gọi `tabs_context_mcp`, rồi mở **tab mới** cho trang job; không dùng lại tab của người dùng
    và không dùng lại ID tab của phiên cũ. Làm xong thì đóng tab đã mở.
 3. **Không bao giờ nhập, ghi ra file hay hỏi mật khẩu/token CVAT.** Nếu trang đòi đăng nhập, dừng lại và nhờ người dùng tự đăng nhập.
-4. Nút "Ghi cờ & gợi ý vào job" có hộp xác nhận (`confirm`) làm treo trình duyệt tự động. Báo người dùng trước khi bấm;
-   nếu treo thì người dùng tự đóng hộp thoại.
-5. Chỉ thao tác trên project `cuboid-qc-demo`. Không sửa project khác.
-6. Đọc console bằng `read_console_messages` với `pattern` (ví dụ `QC|cuboid`) để lọc nhiễu.
-7. Ghi lại kết quả thật: bước nào đã kiểm chứng, bước nào chưa. Nếu công cụ trình duyệt không kết nối thì nói rõ là
+4. Chỉ thao tác trên project `cuboid-qc-demo`. Không sửa project khác.
+5. Đọc console bằng `read_console_messages` với `pattern` (ví dụ `QC|cuboid`) để lọc nhiễu.
+6. Ghi lại kết quả thật: bước nào đã kiểm chứng, bước nào chưa. Nếu công cụ trình duyệt không kết nối thì nói rõ là
    **chưa kiểm**, không suy ra là đạt.
-8. Sản phẩm của phiên kiểm (ảnh chụp, GIF, log) lưu vào `data/browser_test/`; thư mục này và `*.gif` đã nằm trong `.gitignore`, không commit.
+7. Sản phẩm của phiên kiểm (ảnh chụp, GIF, log) lưu vào `data/browser_test/`; thư mục này và `*.gif` đã nằm trong `.gitignore`, không commit.
 
 ## Git
 - Commit message tiếng Anh, không thêm dòng Co-Authored-By. Không `push --force`.

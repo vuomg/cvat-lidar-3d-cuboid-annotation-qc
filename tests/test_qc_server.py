@@ -196,7 +196,6 @@ class TestQcFlow(ServerCase):
     def test_plan_writes_flag_and_suggestion(self):
         self.upload_all()
         _, body, _ = self.request()
-        self.assertTrue(body["can_write"])
         plan = body["plan"]
         sug = plan["create"]["shapes"]
         self.assertEqual(len(sug), 1)
@@ -211,22 +210,6 @@ class TestQcFlow(ServerCase):
         self.assertEqual((body["stats"]["applied"], body["stats"]["skipped"]), (0, 1))
         _, body, _ = self.request(apply=True, apply_policy="all")
         self.assertEqual(body["stats"]["applied"], 1)
-
-    def test_missing_suggestion_label_blocks_writing_but_not_reporting(self):
-        self.upload_all()
-        labels = [l for l in LABELS if l["name"] != "QC_SUGGESTION"]
-        _, body, _ = self.request(labels=labels)
-        self.assertFalse(body["can_write"])
-        self.assertTrue(any("QC_SUGGESTION" in w for w in body["warnings"]))
-        self.assertEqual(body["summary"]["flagged"], 1)               # van bao loi duoc
-        self.assertEqual(body["plan"]["create"]["shapes"], [])
-
-    def test_missing_label_attributes_reported(self):
-        self.upload_all()
-        labels = [dict(l, attributes=[]) if l["name"] == "Car" else l for l in LABELS]
-        _, body, _ = self.request(labels=labels)
-        self.assertFalse(body["can_write"])
-        self.assertTrue(any("Car" in w and "qc_issue" in w for w in body["warnings"]))
 
     def test_no_ego_pose_warns_about_heading(self):
         self.upload_all()

@@ -89,7 +89,6 @@ Cảnh báo (WARNING) không bắt buộc xử lý.
 1. Chạy QC lại trên job đã nộp.
 2. Đọc log của người gán (mỗi dòng có link tới frame), xem lại các cờ báo nhầm, soát thêm một số frame.
 3. Đạt: stage `Acceptance`. Không đạt: state `Rejected`, giao lại stage `Annotation`, tính **một vòng trả lại**.
-   Nếu người nhận không dùng extension thì bấm `Ghi vào job` để cờ nằm trong thuộc tính của box.
 
 State của job có bốn giá trị `new`, `in progress`, `rejected`, `completed` [9]; tài liệu không mô tả thao tác trả lại bằng `rejected`, nên quy ước trên là của nhóm.
 

@@ -237,7 +237,6 @@ class TestServiceRun(Restore):
     def test_flag_note_carries_rules_tag(self):
         svc = self.make()
         res = self.qc_run(svc)
-        self.assertTrue(res["can_write"])
         self.assertIn("[luat tuy-chinh:%s]" % svc.ruleset.rules_id(), json.dumps(res["plan"]["update"], ensure_ascii=False))
         svc.ruleset.set({"YAW_JUMP_DEG": 45}, [], save=False)
         res = self.qc_run(svc)
@@ -511,37 +510,3 @@ class TestGuidelineFile(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestSchemaProblems(unittest.TestCase):
-    """Thieu label / thuoc tinh de ghi co: gom thanh it thong bao, co dau, khong lap lai moi label."""
-
-    def lab(self, name, attrs=()):
-        return {"id": 1, "name": name, "attributes": [{"id": 1, "name": a} for a in attrs]}
-
-    def test_complete_schema_has_no_problems(self):
-        labels = [self.lab("Car", ("qc_issue", "qc_note")), self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
-        self.assertEqual(qs.QcService.schema_problems(labels), [])
-
-    def test_labels_missing_the_same_attributes_share_one_message(self):
-        labels = [self.lab(n) for n in ("Car", "Truck", "Bus")] + [self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
-        probs = qs.QcService.schema_problems(labels)
-        grouped = [p for p in probs if "qc_issue" in p]
-        self.assertEqual(len(grouped), 1)
-        self.assertIn("3 label", grouped[0])
-        for n in ("Car", "Truck", "Bus"):
-            self.assertIn(n, grouped[0])
-        self.assertTrue(any("khóa" in p for p in probs))                      # noi ro vi sao nut Ghi bi khoa
-
-    def test_different_gaps_are_reported_separately_and_complete_label_is_not(self):
-        labels = [self.lab("Car", ("qc_issue",)), self.lab("Truck"), self.lab("Bus", ("qc_issue", "qc_note")),
-                  self.lab("QC_SUGGESTION", ("issue", "target", "note"))]
-        text = " ".join(qs.QcService.schema_problems(labels))
-        self.assertIn("qc_note ở 1 label: Car", text)
-        self.assertIn("qc_issue, qc_note ở 1 label: Truck", text)
-        self.assertNotIn("Bus", text)
-
-    def test_missing_suggestion_label_and_diacritics(self):
-        probs = qs.QcService.schema_problems([self.lab("Car", ("qc_issue", "qc_note"))])
-        self.assertEqual(probs[0], "Thiếu label QC_SUGGESTION (cần cho cuboid gợi ý)")
-        self.assertFalse(any("thieu" in p or "Thieu" in p for p in probs))

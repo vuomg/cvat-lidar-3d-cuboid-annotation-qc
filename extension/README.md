@@ -1,15 +1,14 @@
 # Extension "Cuboid QC cho CVAT"
 
-Nút **QC** ngay trong trang job CVAT 3D: kiểm tra chất lượng cuboid, xem danh sách lỗi, nhảy tới đối tượng, ghi cờ và
-gợi ý sửa vào job. Gồm hai phần:
+Nút **QC** ngay trong trang job CVAT 3D: kiểm tra chất lượng cuboid, xem danh sách lỗi, nhảy tới đối tượng, đánh dấu cờ báo nhầm kèm ghi chú cho lead. **Chỉ đọc: không ghi gì vào CVAT.** Gồm hai phần:
 
 ```
 Trang CVAT (extension)  ──nhãn + point cloud──►  server QC (máy bạn, 127.0.0.1)
-   đọc/ghi bằng phiên đăng nhập của bạn  ◄── lỗi + kế hoạch ghi ──  chạy 5 checker
+   đọc bằng phiên đăng nhập của bạn      ◄── danh sách lỗi ──  chạy các checker
 ```
 
 - **Extension** đọc nhãn và point cloud của job bằng **phiên đăng nhập sẵn có trong trình duyệt** (không cần mật khẩu hay
-  token CVAT), gửi sang server local, và tự ghi kết quả ngược vào CVAT.
+  token CVAT), và gửi sang server local. Không ghi gì ngược vào CVAT.
 - **Server** (`cuboidqc/server/app.py`, chạy bằng `scripts/run_server.py`) chỉ tính toán. Không có thông tin đăng nhập CVAT.
 
 ## Cài đặt
@@ -32,17 +31,12 @@ Extension chạy trên `http://localhost/*`, `http://127.0.0.1/*`, `https://cvat
 | **Chạy QC** | Đọc job, nạp point cloud (lần đầu; sau đó dùng cache của server), chạy kiểm tra, hiện danh sách lỗi. Chỉ đọc, không ghi gì. |
 | Danh sách lỗi | **Nhóm theo frame** ("Frame 2 — 2 lỗi"); mỗi lỗi có huy hiệu **#23** là **ID đối tượng hiển thị ở danh sách bên phải của CVAT**, kèm vị trí `x, y` và khoảng cách tới xe |
 | Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó** (khung Top/Side/Front hiện box đó). Không tải lại trang, kết quả QC còn nguyên. Bấm tiêu đề "Frame N" để chỉ nhảy frame |
-| **Ghi cờ & gợi ý vào job** | Đặt thuộc tính `qc_issue` / `qc_note` lên cuboid bị cờ và tạo cuboid xanh `QC_SUGGESTION` tại vị trí gợi ý. Có hộp xác nhận. Tải lại trang sau khi ghi. |
 
-**Hãy lưu (Ctrl+S) mọi thay đổi chưa lưu trước khi ghi**: extension đọc nhãn từ server CVAT, không thấy phần chưa lưu, và trang tải lại sau khi ghi.
+**Hãy lưu (Ctrl+S) mọi thay đổi chưa lưu trước khi chạy QC**: extension đọc nhãn từ server CVAT, không thấy phần chưa lưu.
 
 ## Yêu cầu về project CVAT
-Để **ghi** được, project cần có:
-- label `QC_SUGGESTION` (loại cuboid) với attribute dạng text: `issue`, `target`, `note`;
-- mỗi label đối tượng có attribute dạng text `qc_issue`, `qc_note`.
-
-Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Project demo (`cuboid-qc-demo`) đã có sẵn (do `cvat_setup.py` tạo).
-Extension **không** sửa box và không sửa cấu hình label của project: chỉ đánh dấu và gợi ý, người gán quyết định.
+Không cần cấu hình thêm: extension chỉ đọc nhãn và point cloud, không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
+Extension **không** sửa box và không sửa cấu hình label của project: chỉ liệt kê lỗi, người gán quyết định.
 
 ## Bảo mật
 - Server chỉ lắng nghe `127.0.0.1`. Có token (`X-QC-Token`) hoặc chế độ máy cá nhân `--no-auth` (header riêng của extension + kiểm `Host` + từ chối `Origin` của trang web; không chặn được chương trình khác trên cùng máy). Không bật CORS nên trang web khác không đọc được phản hồi.
@@ -63,15 +57,14 @@ Extension **không** sửa box và không sửa cấu hình label của project:
 - **Nhảy frame** đặt giá trị vào ô chọn frame của CVAT (`.cvat-player-frame-selector`); **chọn đối tượng** cuộn danh sách ảo bên phải
   (tìm nhị phân theo ID) rồi mô phỏng rê chuột lên mục đó. Cả hai dựa vào cấu trúc giao diện CVAT 2.81.1; nếu bản CVAT khác đổi cấu trúc,
   nhảy frame tự chuyển sang liên kết `?frame=…` (tải lại trang), còn chọn đối tượng sẽ không có tác dụng (huy hiệu ID vẫn dùng được để tìm tay).
-- Kết quả QC lưu trong `sessionStorage` của tab (chỉ danh sách lỗi, khoảng vài KB, **không** gồm kế hoạch ghi). Sau khi tải lại trang,
-  bấm "Ghi…" sẽ tự chạy lại QC để tính kế hoạch rồi mới hỏi xác nhận.
+- Kết quả QC lưu trong `sessionStorage` của tab (chỉ danh sách lỗi, khoảng vài KB). Sau khi tải lại trang, kết quả cũ được khôi phục; bấm "Chạy lại QC" để cập nhật.
 - Sau khi **nạp lại hoặc cập nhật extension**, trang CVAT đang mở phải tải lại (F5); nếu không bảng sẽ báo "Extension vừa được nạp lại".
 - Mỗi lần nạp lần đầu phải chuyển toàn bộ point cloud (demo: 41 frame, 22 MB) qua máy; các lần sau dùng cache.
 - Số điểm LiDAR được tính lại từ point cloud, nên **không phụ thuộc** `num_lidar_pts` của nuScenes.
 
 ## Kiểm thử
 ```powershell
-node --test extension/test/lib.test.js           # 26 test cho logic thuần (URL, thứ tự PATCH, base64, nạp frame, lỗi giữa chừng)
+node --test extension/test/lib.test.js           # 26 test cho logic thuần (URL, base64, nạp frame, lỗi giữa chừng, ID đối tượng, log)
 python -W error::ResourceWarning -m unittest discover -s tests   # gồm 20 test cho server QC
 python tests\mutation_check.py                   # 33 đột biến (cả Python và JS), test phải bắt hết
 ```
@@ -85,7 +78,5 @@ Các phần dưới đây phụ thuộc môi trường trình duyệt mà tôi k
 - [ ] Nạp extension (Load unpacked) không báo lỗi; nút **QC** xuất hiện ở trang job, **không** xuất hiện ở trang danh sách task.
 - [ ] Trang Tùy chọn: **Kiểm tra kết nối** báo "Kết nối tốt"; nhập sai token thì báo "TOKEN SAI".
 - [ ] **Chạy QC** qua service worker (không phải chế độ thử nghiệm) cho cùng kết quả như CLI.
-- [ ] **Ghi cờ & gợi ý vào job**: ghi thành công với phiên đăng nhập của bạn (kiểm tra header `X-CSRFToken` được CVAT chấp nhận); sau khi tải lại có cuboid xanh `QC_SUGGESTION`.
-- [ ] Chạy QC lần hai sau khi ghi: số cờ không đổi, không nhân đôi cuboid gợi ý.
 - [ ] Trên CVAT dùng HTTPS (ví dụ `cvat.edufun.ai`): service worker gọi được `http://127.0.0.1:1836` (không bị chặn).
 - [x] Bấm một lỗi trong danh sách: nhảy đúng frame và chọn đúng đối tượng (đã thử trong Chrome với 3 lỗi: #23, #46, #32).

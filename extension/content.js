@@ -110,18 +110,6 @@
         if (!r.ok) throw fail(r, 'GET ' + path);
         return new Uint8Array(await r.arrayBuffer());
       },
-      async patchJson(path, body) {
-        const r = await fetch(origin + path, {
-          method: 'PATCH', credentials: 'same-origin',
-          headers: { ...accept, 'Content-Type': 'application/json', 'X-CSRFToken': L.csrfFromCookie(document.cookie) },
-          body: JSON.stringify(body),
-        });
-        if (!r.ok) {
-          let detail = '';
-          try { detail = (await r.text()).slice(0, 200); } catch (e) { /* bo qua */ }
-          throw new Error(`PATCH ${path}: HTTP ${r.status} ${detail}`);
-        }
-      },
     };
   }
 
@@ -300,9 +288,9 @@
 
   function saveLast() {
     try {
-      const r = state.last.result;     // khong luu `plan` (co the rat lon); ghi can chay lai QC de co ke hoach
+      const r = state.last.result;
       sessionStorage.setItem(storeKey(), JSON.stringify({ ts: Date.now(),
-        result: { summary: r.summary, items: r.items, warnings: r.warnings, can_write: r.can_write, stats: r.stats,
+        result: { summary: r.summary, items: r.items, warnings: r.warnings,
                   rules_id: r.rules_id, rules_modified: r.rules_modified, preset: r.preset } }));
     } catch (e) { /* day bo nho: bo qua, chi mat tinh nang khoi phuc */ }
   }
@@ -312,7 +300,7 @@
       const raw = sessionStorage.getItem(storeKey());
       if (!raw) return;
       const o = JSON.parse(raw);
-      state.last = { result: { ...o.result, plan: null }, restoredAt: o.ts };
+      state.last = { result: o.result, restoredAt: o.ts };
       state.expanded = new Set();
       state.autoExpand = true;
     } catch (e) { /* du lieu hong: bo qua */ }
@@ -728,8 +716,6 @@
     els.panel.style.display = state.open ? '' : 'none';
     if (!state.open) return;
 
-    // ket qua khoi phuc sau khi tai lai trang khong con ke hoach (plan): khi bam Ghi se tu chay lai QC de tinh
-    const canWrite = !!(r && r.can_write && (!r.plan || L.planSteps(r.plan).length)) && !state.busy;
     const items = r ? L.filterItems(r.items, state.filter) : [];
     const issues = Object.keys(issueCounts());
     const bySev = r ? r.summary.by_severity || {} : {};
@@ -889,15 +875,8 @@
         groups.map((g) => [frameHead(g), ...g.items.map((it) => itemRow(it, true, false))]) :
         groups.map(objectBlock));
 
-    // ---- chan panel: chi hien nut Ghi khi ghi duoc; khong thi noi ro ly do (khong hien so "se ghi" gay hieu nham)
-    const foot = r ? (r.can_write ?
-      h('div', { class: 'foot' },
-        h('div', { class: 'tx', title: `${r.summary.flagged} mục cần xem. ${r.stats.suggestions} box gợi ý (QC_SUGGESTION) sẽ được thêm khi ghi.` },
-          L.footText(r)),
-        h('button', { class: 'b sm ghost', disabled: !canWrite, onclick: write,
-                      title: 'Chỉ cần khi trả bài cho người không dùng extension: thêm cờ và box gợi ý vào job' }, 'Ghi vào job')) :
-      h('div', { class: 'foot' }, h('div', { class: 'tx', title: 'Chưa ghi được vào job, xem mục lưu ý. Cờ chỉ mang tính tham khảo.' },
-        'Chỉ xem: thiếu label hoặc thuộc tính'))) : null;
+    // ---- chan panel: chi doc, khong ghi gi vao CVAT
+    const foot = r ? h('div', { class: 'foot' }, h('div', { class: 'tx', title: `${r.summary.flagged} mục cần xem. Tool chỉ đọc, không ghi gì vào job.` }, L.footText(r))) : null;
 
     els.panel.className = 'panel' + (r || state.showRules ? ' tall' : '');
     applyLayout();
@@ -941,7 +920,7 @@
     const t0 = performance.now();
     try {
       const out = await L.runQc({ cvat: makeCvat(state.job.origin), server }, {
-        jobId: state.job.jobId, origin: state.job.origin, apply: false, onProgress: (m) => setMsg(m) });
+        jobId: state.job.jobId, origin: state.job.origin, onProgress: (m) => setMsg(m) });
       const prevItems = state.last && state.last.result ? state.last.result.items : null;
       state.last = out;
       out.seconds = (performance.now() - t0) / 1000;            // tu luc bam toi luc co ket qua: doc nhan + point cloud + tinh
@@ -959,30 +938,6 @@
       state.busy = false;
       saveLast();
       setMsg(out.uploaded ? `Đã nạp ${out.uploaded} frame point cloud lần đầu.` : '');
-    } catch (e) {
-      state.busy = false;
-      setMsg('', e.message);
-    }
-  }
-
-  async function write() {
-    if (!state.last || state.busy) return;
-    if (!state.last.result.plan) {                 // ket qua khoi phuc: chua co ke hoach ghi -> tinh lai
-      await run();
-      if (state.err || !state.last || !state.last.result.plan) return;
-    }
-    const r = state.last.result;
-    const lines = [
-      `Sẽ ghi vào job ${state.job.jobId}: ${r.summary.flagged} cờ (thuộc tính qc_issue / qc_note) và ${r.stats.suggestions} cuboid gợi ý QC_SUGGESTION.`,
-      '', 'Hãy LƯU mọi thay đổi chưa lưu trong CVAT trước (Ctrl+S). Trang sẽ tải lại sau khi ghi.',
-    ];
-    if (!window.confirm(lines.join('\n'))) return;
-    state.busy = true;
-    try {
-      await L.applyPlan(makeCvat(state.job.origin), state.job.jobId, r.plan, (m) => setMsg(m));
-      state.busy = false;
-      setMsg('Đã ghi vào CVAT. Đang tải lại trang...');
-      setTimeout(() => location.reload(), 700);
     } catch (e) {
       state.busy = false;
       setMsg('', e.message);
@@ -1081,7 +1036,6 @@
   /** ID CVAT cua tung doi tuong: tinh tu annotation hien tai tren server (cung trang thai giao dien da tai). */
   /**
    * Bo cac muc cua box da bi xoa tren CVAT (chi thay duoc thay doi DA LUU, Ctrl+S). Chi doc. Tra so muc da bo.
-   * Ke hoach ghi vao job cu khong con dung, nen bo di: "Ghi vao job" se tinh lai.
    */
   async function syncDeleted() {
     const r = state.last && state.last.result;
@@ -1093,7 +1047,6 @@
     if (!removed.length) return 0;
     const count = (items, f) => items.reduce((m, it) => { for (const k of f(it)) m[k] = (m[k] || 0) + 1; return m; }, {});
     r.items = kept;
-    r.plan = null;
     r.summary = { ...r.summary, flagged: kept.length, by_issue: count(kept, (it) => it.issues), by_severity: count(kept, (it) => [it.severity]) };
     for (const [issue, n] of Object.entries(count(removed, (it) => it.issues))) logEvent({ e: 'prune', issue, n });
     saveLast();

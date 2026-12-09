@@ -83,11 +83,8 @@ Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help
 Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang CVAT.
 
 ### 3.3 Chuẩn bị project CVAT
-Để **ghi** cờ và gợi ý vào job, project cần:
-- label `QC_SUGGESTION` (loại cuboid) có ba attribute dạng text: `issue`, `target`, `note`;
-- mỗi label đối tượng có hai attribute dạng text: `qc_issue`, `qc_note`.
-
-Thiếu thì extension vẫn **hiện lỗi** nhưng tắt nút ghi và nêu rõ còn thiếu gì. Extension không tự sửa cấu hình project.
+Không cần: extension chỉ đọc (không ghi cờ hay box vào job), nên project không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
+Extension không sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
 
 ### Đăng nhập CVAT local (file `.env.cvat`) và dựng job demo
@@ -127,8 +124,8 @@ Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). G�
 - **Chạy QC**: đọc job, nạp point cloud lần đầu (vài giây), hiện danh sách lỗi. Chỉ đọc, không ghi gì.
 - Lỗi được **nhóm theo frame**, mỗi lỗi có huy hiệu **#ID** (ID đối tượng ở danh sách bên phải của CVAT) và vị trí `x, y`.
   Bấm một lỗi: nhảy tới frame đó và **chọn đúng đối tượng** trong CVAT (không tải lại trang).
-- **Ghi cờ & gợi ý vào job**: có hộp xác nhận. **Lưu (Ctrl+S) mọi thay đổi trong CVAT trước**.
-- Panel chỉ đánh dấu và gợi ý, **không tự sửa box**.
+- **Lưu (Ctrl+S) mọi thay đổi trong CVAT trước khi Chạy QC**: tool chỉ đọc phần đã lưu.
+- Panel chỉ liệt kê lỗi, **không sửa box và không ghi gì vào job**.
 
 ## 4. Kiểm tra cài đặt thành công
 | Việc | Kết quả đúng |
@@ -169,8 +166,6 @@ Log ở `data\logs\`. Thông tin đăng nhập chỉ qua biến môi trường h
 | "TOKEN SAI" | Token trong Tùy chọn khác nội dung `.qc_token` |
 | "Extension vừa được nạp lại…" | Sau khi Reload extension, trang đang mở phải tải lại (F5) |
 | Cảnh báo "Khong co ego pose…" | Dữ liệu thô không có ego pose: chạy server với `--meta` hoặc `--coords global`; không thì bỏ qua kiểm tra hướng |
-| Cảnh báo thiếu label / attribute | Project chưa có `QC_SUGGESTION` và `qc_issue`/`qc_note`: xem 3.3 |
-| Bấm "Ghi…" báo lỗi 403 | CVAT từ chối CSRF hoặc phiên đã hết hạn: đăng nhập lại CVAT, tải lại trang |
 | Test báo thiếu `data\demo_data` | Test đó cần dữ liệu demo (mục 5); các test khác vẫn chạy |
 
 ## 7. Gỡ cài đặt

@@ -28,7 +28,15 @@ test('content.js khong khai bao trung ham', () => {
 // Panel chi danh dau va goi y: khong co che do tu sua box.
 test('content.js khong co duong nao yeu cau server tu sua box', () => {
   const src = fs.readFileSync(path.join(dir, 'content.js'), 'utf8');
-  assert.ok(src.includes('apply: false,'));
+  assert.ok(fs.readFileSync(path.join(dir, 'lib.js'), 'utf8').includes('apply: false }'));
   for (const s of ['run(true)', 'lastApply', 'Xem tự sửa', 'Ghi thay đổi']) assert.ok(!src.includes(s), s);
   assert.ok(!fs.readFileSync(path.join(dir, 'options.html'), 'utf8').includes('id="policy"'));
+});
+
+// Tool chi doc: khong co duong nao ghi vao CVAT (PATCH / POST / DELETE, CSRF).
+test('extension khong ghi vao CVAT', () => {
+  for (const f of ['content.js', 'lib.js', 'background.js']) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const s of ['patchJson', "method: 'PATCH'", "method: 'DELETE'", 'X-CSRFToken', 'csrftoken', 'applyPlan', 'Ghi vào job']) assert.ok(!src.includes(s), f + ': ' + s);
+  }
 });

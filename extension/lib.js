@@ -18,11 +18,6 @@
     return { taskId: Number(m[1]), jobId: Number(m[2]), frame: Number.isNaN(f) ? 0 : f, origin: u.origin };
   }
 
-  function csrfFromCookie(cookie) {
-    const m = (cookie || '').split(';').map((s) => s.trim()).find((s) => s.startsWith('csrftoken='));
-    return m ? decodeURIComponent(m.slice('csrftoken='.length)) : '';
-  }
-
   /** Lien ket toi dung frame va chon dung doi tuong trong CVAT (serverID + type). */
   function objectUrl(origin, taskId, jobId, item) {
     const isTrack = item.kind === 'track';
@@ -30,15 +25,6 @@
     let url = `${origin}/tasks/${taskId}/jobs/${jobId}?frame=${item.frame}`;
     if (id !== null && id !== undefined) url += `&serverID=${id}&type=${isTrack ? 'track' : 'shape'}`;
     return url;
-  }
-
-  function isEmptyBody(b) {
-    return !b || !((b.shapes && b.shapes.length) || (b.tracks && b.tracks.length) || (b.tags && b.tags.length));
-  }
-
-  /** Cac buoc PATCH can lam, theo thu tu an toan: xoa goi y cu -> cap nhat co -> tao goi y moi. */
-  function planSteps(plan) {
-    return ['delete', 'update', 'create'].filter((a) => !isEmptyBody(plan[a])).map((a) => ({ action: a, body: plan[a] }));
   }
 
   /** Cac chi so frame co cuboid (khong tinh 'outside'). */
@@ -97,7 +83,7 @@
    * Luong chinh: doc nhan + label + ten frame tu CVAT, nap point cloud con thieu len server, chay QC.
    * deps.cvat   : {getJson(path), getBytes(path)}
    * deps.server : {call(method, path, {json?, bytes?}) -> Promise<{status, json}>}
-   * opts        : {jobId, origin, apply, policy, onProgress(msg)}
+   * opts        : {jobId, origin, onProgress(msg)}
    */
   async function runQc(deps, opts) {
     const { cvat, server } = deps;
@@ -126,8 +112,7 @@
       say(`Nạp point cloud ${done}/${todo.length}...`);
     });
 
-    const body = { job: key, annotations: ann, labels, frame_names: names, apply: !!opts.apply,
-                   apply_policy: opts.policy || 'conservative' };
+    const body = { job: key, annotations: ann, labels, frame_names: names, apply: false };      // chi doc
     say('Server đang chạy QC...');
     let res = await server.call('POST', '/qc', { json: body });
     if (res.status === 200 && res.json.missing_frames && res.json.missing_frames.length) {
@@ -135,24 +120,6 @@
     }
     if (res.status !== 200) throw new Error(`Server QC: ${res.json && res.json.error ? res.json.error : 'HTTP ' + res.status}`);
     return { result: res.json, meta, annotations: ann, labels, uploaded: todo.length };
-  }
-
-  /** Thuc hien ke hoach ghi nguoc bang PATCH. Dung o buoc loi dau tien va bao ro buoc nao. */
-  async function applyPlan(cvat, jobId, plan, onProgress) {
-    const steps = planSteps(plan);
-    const done = [];
-    for (const s of steps) {
-      if (onProgress) onProgress(`Ghi vào CVAT: ${s.action}...`);
-      try {
-        await cvat.patchJson(`/api/jobs/${jobId}/annotations?action=${s.action}`, s.body);
-      } catch (e) {
-        const err = new Error(`Ghi vào CVAT thất bại ở bước "${s.action}" (đã xong: ${done.join(', ') || 'không'}): ${e.message}`);
-        err.done = done;
-        throw err;
-      }
-      done.push(s.action);
-    }
-    return done;
   }
 
   /**
@@ -399,7 +366,7 @@
 
   /** Dong tom tat o chan panel. */
   function footText(r) {
-    return `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
+    return `${r.summary.flagged} mục xem`;
   }
 
   /** Viec tiep theo sau khi quet. Chi muc ERROR chua bao nham moi chan: 1 = con loi phai sua (roi quet lai), 2 = nop duoc. */
@@ -418,8 +385,8 @@
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
 
-  return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
-           jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
+  return { SEV_ORDER, parseJobUrl, objectUrl, neededFrames, missingFrames,
+           jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, filterItems,
            uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, mergeUiIds, pruneItems, resolvedByIssue, eventsCsv, deviationOf, verdictJson, actionOf,
            commonIssues, footText, nextStep };
 });
