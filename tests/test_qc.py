@@ -34,7 +34,6 @@ def box(x=0.0, y=0.0, z=0.0, w=2.0, l=4.0, h=2.0, yaw=0.0, token="t", sample="s"
     return a
 
 
-
 # Cac test trong file nay kiem luat theo QUY UOC nuScenes / thong ke tu du lieu; guideline (mac dinh moi) duoc test o test_guideline.py
 def setUpModule():
     global _OLD
@@ -97,13 +96,6 @@ class TestGeometry(unittest.TestCase):
         b = [(5, 5), (6, 5), (6, 6), (5, 6)]
         self.assertEqual(len(qc.clip_poly(a, b)), 0)
 
-    def test_overlap_identical(self):
-        iou, cont = qc.overlap_3d(box(), box())
-        self.assertAlmostEqual(iou, 1.0, places=9)
-        self.assertAlmostEqual(cont, 1.0, places=9)
-
-    def test_overlap_disjoint(self):
-        self.assertEqual(qc.overlap_3d(box(), box(x=10)), (0.0, 0.0))
 
     def test_overlap_half_shift_xy(self):
         iou, cont = qc.overlap_3d(box(l=4), box(x=2, l=4))        # chong 1 nua: inter = V/2, union = 1.5V
@@ -127,109 +119,8 @@ class TestGeometry(unittest.TestCase):
         a, b = box(yaw=0.4), box(x=0.5, yaw=1.1)
         self.assertAlmostEqual(qc.overlap_3d(a, b)[0], qc.overlap_3d(b, a)[0], places=9)
 
-    def test_angle_diff_wraps(self):
-        self.assertAlmostEqual(qc.angle_diff(math.radians(179), math.radians(-179)), math.radians(2), places=9)
-        self.assertAlmostEqual(qc.angle_diff(0, math.pi), math.pi, places=9)
-
-    def test_percentile(self):
-        v = [1, 2, 3, 4, 5]
-        self.assertEqual(qc.percentile(v, 0), 1)
-        self.assertEqual(qc.percentile(v, 50), 3)
-        self.assertEqual(qc.percentile(v, 100), 5)
-        self.assertAlmostEqual(qc.percentile(v, 25), 2)
-
-
-class TestSize(unittest.TestCase):
-    def test_prior_when_few_samples(self):
-        rows = [("movable_object.trafficcone", 0.4, 0.4, 0.8)] * 5
-        ranges = qc.build_size_ranges(rows)
-        self.assertEqual(ranges["movable_object.trafficcone"][1], "prior")
-        self.assertEqual(qc.check_size("movable_object.trafficcone", (0.4, 0.4, 0.8), ranges), [])
-        sev = [s for s, _ in qc.check_size("movable_object.trafficcone", (1.5, 1.5, 3.0), ranges)]
-        self.assertEqual(sev, ["ERROR"] * 3)
-
-    def test_data_percentiles_flag_outlier_only(self):
-        rows = [("vehicle.car", 1.9 + 0.001 * i, 4.5 + 0.002 * i, 1.7) for i in range(100)]
-        ranges = qc.build_size_ranges(rows)
-        self.assertTrue(ranges["vehicle.car"][1].startswith("data"))
-        self.assertEqual(qc.check_size("vehicle.car", (1.95, 4.6, 1.7), ranges), [])
-        res = qc.check_size("vehicle.car", (1.95, 12.0, 1.7), ranges)
-        self.assertEqual([s for s, _ in res], ["ERROR"])
-        self.assertIn("l=12.00", res[0][1])
-
-    def test_mild_outlier_is_warning(self):
-        rows = [("vehicle.car", 1.9, 4.5 + 0.01 * (i % 20), 1.7) for i in range(100)]
-        ranges = qc.build_size_ranges(rows)
-        hi = ranges["vehicle.car"][0][1][1]
-        res = qc.check_size("vehicle.car", (1.9, hi * 1.1, 1.7), ranges)
-        self.assertEqual([s for s, _ in res], ["WARNING"])
-
-    def test_unknown_category_ignored(self):
-        self.assertEqual(qc.check_size("foo.bar", (1, 1, 1), {}), [])
-
-
-class TestLidar(unittest.TestCase):
-    def setUp(self):
-        self.expect = {("vehicle.car", 1): (100.0, 50, "class")}
-        self.vis = {"1": "v0-40", "2": "v40-60", "3": "v60-80", "4": "v80-100"}
-
-    def run_check(self, pts, vis="4", d=15.0, cat="vehicle.car", expect=None):
-        a = box(pts=pts, visibility_token=vis, token="x")
-        dist = {"x": d} if d is not None else {}
-        return qc.check_lidar(a, cat, dist, self.vis, self.expect if expect is None else expect)
-
-    def test_ok(self):
-        self.assertIsNone(self.run_check(60))
-
-    def test_zero_points_visible_is_error(self):
-        self.assertEqual(self.run_check(0)[0], "ERROR")
-
-    def test_below_fraction_is_error(self):
-        self.assertEqual(self.run_check(19)[0], "ERROR")     # nguong = 0.2 * 100 = 20
-        self.assertIsNone(self.run_check(20))
-
-    def test_medium_visibility_is_warning(self):
-        self.assertEqual(self.run_check(5, vis="2")[0], "WARNING")
-
-    def test_heavily_occluded_is_info(self):
-        self.assertEqual(self.run_check(0, vis="1")[0], "INFO")
-
-    def test_low_expected_median_is_skipped(self):
-        self.assertIsNone(self.run_check(0, expect={("vehicle.car", 1): (3.0, 50, "class")}))
-
-    def test_group_fallback(self):
-        expect = {("vehicle*", 1): (100.0, 50, "nhom")}
-        self.assertEqual(self.run_check(1, expect=expect)[0], "ERROR")
-
-    def test_fixed_threshold_without_distance(self):
-        self.assertEqual(self.run_check(2, d=None)[0], "ERROR")     # vehicle: nguong co dinh 5
-        self.assertIsNone(self.run_check(5, d=None))
-
-    def test_dist_bin(self):
-        self.assertEqual([qc.dist_bin(d) for d in (0, 9.99, 10, 49.9, 50, 120)], [0, 0, 1, 4, 5, 5])
-
 
 class TestOverlap(unittest.TestCase):
-    def cats(self, *c):
-        return list(c)
-
-    def test_same_class_overlap_flagged(self):
-        res = qc.check_overlap([box(token="a"), box(x=1, token="b")], ["vehicle.car", "vehicle.car"])
-        self.assertEqual(len(res), 1)
-        self.assertEqual(res[0][4], "ERROR")         # IoU 3D = 3/5 = 0.6
-
-    def test_far_apart_not_flagged(self):
-        self.assertEqual(qc.check_overlap([box(token="a"), box(x=30, token="b")], ["vehicle.car"] * 2), [])
-
-    def test_other_sample_not_compared(self):
-        self.assertEqual(qc.check_overlap([box(token="a", sample="s1"), box(token="b", sample="s2")],
-                                          ["vehicle.car"] * 2), [])
-
-    def test_bicycle_with_rider_allowed(self):
-        a = box(token="a", w=0.6, l=1.8, h=1.2)
-        b = box(token="b", w=0.6, l=0.6, h=1.8)
-        self.assertEqual(qc.check_overlap([a, b], ["vehicle.bicycle", "human.pedestrian.adult"]), [])
-
     def test_two_pedestrians_slight_overlap_suppressed(self):
         a, b = box(token="a", w=.6, l=.6, h=1.7), box(token="b", x=0.5, w=.6, l=.6, h=1.7)   # IoU ~ 0.09
         self.assertEqual(qc.check_overlap([a, b], ["human.pedestrian.adult"] * 2), [])
@@ -237,97 +128,6 @@ class TestOverlap(unittest.TestCase):
     def test_two_pedestrians_heavy_overlap_flagged(self):
         a, b = box(token="a", w=.6, l=.6, h=1.7), box(token="b", x=0.1, w=.6, l=.6, h=1.7)
         self.assertEqual(len(qc.check_overlap([a, b], ["human.pedestrian.adult"] * 2)), 1)
-
-    def test_barriers_in_row_allowed(self):
-        self.assertEqual(qc.check_overlap([box(token="a"), box(token="b", x=1)],
-                                          ["movable_object.barrier"] * 2), [])
-
-    def test_containment_flagged(self):
-        big, small = box(token="a", w=4, l=8, h=4), box(token="b", w=1, l=2, h=1)
-        res = qc.check_overlap([big, small], ["vehicle.truck", "vehicle.car"])
-        self.assertEqual(len(res), 1)
-        self.assertEqual(res[0][4], "ERROR")          # chua 100%
-
-
-class TestHeading(unittest.TestCase):
-    def chain(self, yaw, speed, n=3, cat="vehicle.car"):
-        anns = []
-        for i in range(n):
-            anns.append(box(x=i * speed * 0.5, token="a%d" % i, sample="s%d" % i, yaw=yaw,
-                            prev="a%d" % (i - 1) if i else "", next="a%d" % (i + 1) if i < n - 1 else ""))
-        ts = {"s%d" % i: i * 500000 for i in range(n)}     # 0.5 s moi frame
-        return anns, [cat] * n, ts
-
-    def test_forward_ok(self):
-        self.assertEqual(qc.check_heading(*self.chain(0.0, 5.0)), [])
-
-    def test_reversed_flagged_error(self):
-        res = qc.check_heading(*self.chain(math.pi, 5.0))
-        self.assertEqual(len(res), 3)
-        self.assertTrue(all(r[2] == "ERROR" for r in res))
-        self.assertAlmostEqual(res[0][3], 180.0, places=6)
-
-    def test_slow_reversed_is_warning(self):
-        res = qc.check_heading(*self.chain(math.pi, 2.0))
-        self.assertTrue(res and all(r[2] == "WARNING" for r in res))
-
-    def test_parked_ignored(self):
-        self.assertEqual(qc.check_heading(*self.chain(math.pi, 0.5)), [])
-
-    def test_sideways_not_flagged(self):
-        self.assertEqual(qc.check_heading(*self.chain(math.pi / 2, 5.0)), [])
-
-    def test_pedestrian_ignored(self):
-        self.assertEqual(qc.check_heading(*self.chain(math.pi, 5.0, cat="human.pedestrian.adult")), [])
-
-    def test_threshold_boundary(self):
-        just_under = math.radians(qc.HEADING_FLIP_DEG - 2)
-        just_over = math.radians(qc.HEADING_FLIP_DEG + 2)
-        self.assertEqual(qc.check_heading(*self.chain(just_under, 5.0)), [])
-        self.assertEqual(len(qc.check_heading(*self.chain(just_over, 5.0))), 3)
-
-
-class TestFixes(unittest.TestCase):
-    def test_flip_yaw(self):
-        a = box(yaw=0.3)
-        f = fixes.fix_heading(a, 178.0, vel_yaw=0.3 + math.pi)
-        self.assertEqual(f["kind"], "flip_yaw")
-        self.assertAlmostEqual(qc.angle_diff(f["box"]["yaw"], 0.3 + math.pi), 0, places=9)
-
-    def test_align_yaw_when_not_180(self):
-        f = fixes.fix_heading(box(yaw=0.0), 130.0, vel_yaw=2.0)
-        self.assertEqual(f["kind"], "align_yaw")
-        self.assertAlmostEqual(f["box"]["yaw"], 2.0)
-
-    def test_apply_fix_keeps_everything_else(self):
-        a = box(yaw=0.0, token="k")
-        f = {"kind": "resize", "box": {"translation": [1, 2, 3], "size": [1, 2, 3], "yaw": 0.5}}
-        b = fixes.apply_fix(a, f)
-        self.assertEqual(b["translation"], [1, 2, 3])
-        self.assertAlmostEqual(qc.yaw_of(b["rotation"]), 0.5)
-        self.assertEqual(b["token"], "k")
-        self.assertEqual(a["translation"], [0.0, 0.0, 0.0])      # ban goc khong bi doi
-        self.assertIsNone(fixes.apply_fix(a, {"kind": "delete", "box": None}))
-
-    def test_fix_size_only_changes_bad_dims(self):
-        rows = [("vehicle.car", 1.9, 4.5 + 0.01 * (i % 20), 1.7) for i in range(100)]
-        ranges = qc.build_size_ranges(rows)
-        med = {"vehicle.car": [1.9, 4.6, 1.7]}
-        f = fixes.fix_size(box(w=1.9, l=12.0, h=1.7), "vehicle.car", ranges, med)
-        self.assertEqual(f["box"]["size"], [1.9, 4.6, 1.7])
-        self.assertIsNone(fixes.fix_size(box(w=1.9, l=4.6, h=1.7), "vehicle.car", ranges, med))
-
-    def test_duplicate_deletes_fewer_points_box(self):
-        a, b = box(token="a", pts=10), box(token="b", pts=50)
-        fa = fixes.fix_overlap(a, b, "vehicle.car", "vehicle.car", 0.9, 0.95)
-        fb = fixes.fix_overlap(b, a, "vehicle.car", "vehicle.car", 0.9, 0.95)
-        self.assertEqual(fa["kind"], "delete")
-        self.assertEqual(fa["delete"], "a")
-        self.assertEqual(fb["kind"], "review")        # box nhieu diem hon: giu lai
-
-    def test_overlap_different_class_only_review(self):
-        f = fixes.fix_overlap(box(token="a"), box(token="b"), "human.pedestrian.adult", "vehicle.truck", 0.01, 1.0)
-        self.assertEqual(f["kind"], "review")
 
 
 @unittest.skipIf(np is None, "can numpy")

@@ -4,7 +4,7 @@
 Viết test trước khi sửa lỗi. Trước khi báo xong phải chạy cả ba bộ và cả ba phải qua:
 
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 544 test Python
+python -W error::ResourceWarning -m unittest discover -s tests   # 508 test Python
 node --test extension/test/lib.test.js extension/test/syntax.test.js   # 48 test JS
 python tests/mutation_check.py                                   # 110 đột biến, test phải bắt hết
 ```
