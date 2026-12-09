@@ -254,14 +254,6 @@ test('groupByObject / objectKey: khong co ban do thi dung track, roi shape', () 
   assert.deepEqual(L.groupByObject([], null), []);
 });
 
-test('wilson: khop voi cuboidqc/evaluation/precision.py', () => {
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a} vs ${b}`);
-  const w = L.wilson(8, 10); near(w[0], 0.4902); near(w[1], 0.9433);
-  const z = L.wilson(0, 5); near(z[0], 0); near(z[1], 0.4345);
-  const a = L.wilson(5, 5); near(a[0], 0.5655); near(a[1], 1);
-  assert.equal(L.wilson(0, 0), null);
-});
-
 test('noteIssue: lay ten loai co o dau ghi chu', () => {
   assert.equal(L.noteIssue('BOX_OFFSET: dich ~1.8 m'), 'BOX_OFFSET');
   assert.equal(L.noteIssue('kich thuoc lech'), null);
@@ -271,42 +263,31 @@ test('noteIssue: lay ten loai co o dau ghi chu', () => {
 
 const rv = (token, notes, extra) => ({ token, kind: 'track', track_id: 1, shape_id: null, frame: 3, severity: 'WARNING', label: 'Car', notes, ...extra });
 
-test('verdictSummary: dem dung/nham theo loai co, chua duyet khong tinh vao ty le', () => {
-  const items = [rv('a', ['BAD_SIZE: x']), rv('b', ['BAD_SIZE: x', 'BOX_OFFSET: y']), rv('c', ['BAD_SIZE: x']), rv('d', ['BAD_SIZE: x'])];
-  const v = { 'a|BAD_SIZE': 'ok', 'b|BAD_SIZE': 'fp', 'b|BOX_OFFSET': 'ok', 'c|BAD_SIZE': 'ok' };       // d chua duyet
-  const s = L.verdictSummary(items, v);
-  assert.deepEqual([s.total, s.reviewed, s.yes, s.no], [5, 4, 3, 1]);
-  const bad = s.issues.find((e) => e.issue === 'BAD_SIZE');
-  assert.deepEqual([bad.yes, bad.no, bad.total, bad.n], [2, 1, 4, 3]);
-  assert.ok(Math.abs(bad.p - 2 / 3) < 1e-9);
-  assert.equal(bad.ci.length, 2);
-  const off = s.issues.find((e) => e.issue === 'BOX_OFFSET');
-  assert.deepEqual([off.yes, off.no, off.p], [1, 0, 1]);
+const LEAD = { jobId: 2876, origin: 'http://localhost:8080', taskId: 74, rulesId: 'abc123' };
+
+test('fpCases: chi lay co bi danh dau bao nham, moi (box, loai) mot lan', () => {
+  const items = [rv('a', ['BAD_SIZE: x', 'BAD_SIZE: lap', 'OVERLAP: y']), rv('b', ['BAD_SIZE: x'])];
+  const cases = L.fpCases(items, { 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'ok' });      // 'ok' la du lieu cu: bo qua
+  assert.deepEqual(cases.map((c) => [c.item.token, c.issue]), [['a', 'BAD_SIZE']]);
 });
 
-test('verdictSummary: loai co khong co phan quyet nao thi ty le la null; moi (box, loai) chi dem mot lan', () => {
-  const s = L.verdictSummary([rv('a', ['BAD_SIZE: x', 'BAD_SIZE: lap'])], {});
-  assert.equal(s.total, 1);
-  assert.equal(s.issues[0].p, null);
-  assert.equal(s.issues[0].ci, null);
-  assert.equal(s.reviewed, 0);
-});
-
-test('verdictCsv: tieu de, escape dau phay / ngoac kep, phan quyet va ID CVAT', () => {
+test('fpLogCsv: moi case bao nham mot dong kem ghi chu cho lead va link toi frame; ghi chu chung o cuoi', () => {
   const m = L.uiIdMap({ shapes: [], tracks: [{ id: 1 }] });
-  const items = [rv('t1:3', ['BAD_SIZE: kich thuoc "x", lech'], { frame: 3 })];
-  const csv = L.verdictCsv(2876, items, { 't1:3|BAD_SIZE': 'fp' }, m).trim().split('\n');
-  assert.equal(csv[0], 'job,frame,object_id,track_id,class,issue,severity,verdict,note');
-  assert.equal(csv[1], '2876,3,1,1,Car,BAD_SIZE,WARNING,fp,"BAD_SIZE: kich thuoc ""x"", lech"');
-  const none = L.verdictCsv(2876, items, {}, null).trim().split('\n')[1].split(',');
-  assert.equal(none[7], '');                         // chua duyet: de trong
-  assert.equal(none[2], '');                         // khong biet ID CVAT
+  const items = [rv('t1:3', ['BAD_SIZE: kich thuoc "x", lech', 'OVERLAP: y'], { frame: 3 })];
+  const notes = { 't1:3|BAD_SIZE': 'xe tai, dung roi', '': 'frame 5 thieu box' };
+  const csv = L.fpLogCsv(LEAD, items, { 't1:3|BAD_SIZE': 'fp' }, notes, m).trim().split('\n');
+  assert.equal(csv[0], 'job,frame,object_id,class,issue,severity,qc_note,lead_note,link,rules_id');
+  assert.equal(csv.length, 3);
+  assert.equal(csv[1], '2876,3,1,Car,BAD_SIZE,WARNING,"BAD_SIZE: kich thuoc ""x"", lech","xe tai, dung roi",'
+    + L.objectUrl(LEAD.origin, 74, 2876, items[0]) + ',abc123');
+  assert.equal(csv[2], '2876,,,,GENERAL,,,frame 5 thieu box,,abc123');
+  assert.equal(L.fpLogCsv(LEAD, items, {}, {}, null).trim().split('\n').length, 1);      // khong co gi: chi tieu de
 });
 
-test('wilson: bien chinh xac - 0/n co can duoi dung 0 va n/n co can tren dung 1 voi moi n', () => {
-  for (let n = 1; n <= 100; n++) {
-    assert.strictEqual(L.wilson(0, n)[0], 0, 'k=0, n=' + n);
-    assert.strictEqual(L.wilson(n, n)[1], 1, 'k=n, n=' + n);
+test('fpLogCsv: ghi chu bat dau bang = + - @ khong thanh cong thuc khi lead mo bang Excel', () => {
+  for (const bad of ['=1+1', '+1', '-1', '@x']) {
+    const row = L.fpLogCsv(LEAD, [], {}, { '': bad }, null).trim().split('\n')[1];
+    assert.ok(row.includes(",'" + bad + ','), row);
   }
 });
 
@@ -329,7 +310,8 @@ test('verdictJson: moi (box, loai co) mot muc, co deviation, verdict null khi ch
   const m = L.uiIdMap({ shapes: [], tracks: [{ id: 1 }] });
   const items = [rv('t1:3', ['LOW_LIDAR_PTS: pts=3 < 4 | d=25 m [20-30m] | trung vị=22 (n=983, class)',
                               'BAD_SIZE: w=0.10 ngoài [1.40, 2.40] (guideline)'], { frame: 3 })];
-  const out = JSON.parse(L.verdictJson(2876, items, { 't1:3|BAD_SIZE': 'fp' }, m));
+  const out = JSON.parse(L.verdictJson(2876, items, { 't1:3|BAD_SIZE': 'fp' }, m, { 't1:3|BAD_SIZE': 'xe tai' }));
+  assert.deepEqual(out.flags.map((f) => f.lead_note), [null, 'xe tai']);
   assert.equal(out.job, 2876);
   assert.equal(out.flags.length, 2);
   const [lid, size] = out.flags;
@@ -368,12 +350,12 @@ test('footText: mot dong ngan', () => {
   assert.equal(L.footText(r), '50 mục xem • +37 box gợi ý');
 });
 
-test('nextStep: sau khi quet - xem loi, roi sua va quet lai, roi nop; canh bao khong chan', () => {
+test('nextStep: con loi chua sua / chua bao nham thi chua nop duoc; canh bao khong chan', () => {
   const it = (token, severity, ...issues) => ({ token, severity, notes: issues.map((i) => i + ': x') });
   const items = [it('a', 'ERROR', 'OVERLAP', 'BAD_SIZE'), it('b', 'ERROR', 'BAD_SIZE'), it('c', 'WARNING', 'OVERLAP')];
-  assert.deepEqual(L.nextStep(items, {}), { step: 1, todo: 3, fix: 0, warnings: 1 });
-  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'ok', 'a|BAD_SIZE': 'fp' }), { step: 1, todo: 1, fix: 1, warnings: 1 });
-  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'ok', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'ok' }), { step: 2, todo: 0, fix: 2, warnings: 1 });
-  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'fp', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'fp' }), { step: 3, todo: 0, fix: 0, warnings: 1 });
-  assert.deepEqual(L.nextStep([], {}), { step: 3, todo: 0, fix: 0, warnings: 0 });
+  assert.deepEqual(L.nextStep(items, {}), { step: 1, todo: 3, warnings: 1 });
+  assert.deepEqual(L.nextStep(items, { 'a|BAD_SIZE': 'fp' }), { step: 1, todo: 2, warnings: 1 });
+  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'ok' }), { step: 1, todo: 3, warnings: 1 });      // 'ok' cu khong bo chan
+  assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'fp', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'fp' }), { step: 2, todo: 0, warnings: 1 });
+  assert.deepEqual(L.nextStep([], {}), { step: 2, todo: 0, warnings: 0 });
 });

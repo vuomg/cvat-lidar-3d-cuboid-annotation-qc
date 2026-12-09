@@ -97,8 +97,6 @@ MUTATIONS = [
     ("cuboidqc/core/boxfit.py", "if res[\"above_best\"] >= qc.FIT_ABOVE_PTS and res[\"above_best\"] > 3 * res[\"above_cur\"] + 5:", "if False:", "box_offset: van bao khi cho de nghi dich toi nam duoi tuong"),
     ("cuboidqc/core/boxfit.py", "above_best = int(((np.abs(ua - du) <= l / 2) & (np.abs(va - dv) <= w / 2)).sum())", "above_best = 0", "box_offset: khong dem diem cao hon noc o cho de nghi"),
     ("cuboidqc/core/boxfit.py", "(P[:, 2] > top + 0.3)", "(P[:, 2] > top - 99)", "box_offset: dem ca diem cua chinh xe la ket cau cao"),
-    ("extension/lib.js", "if (v === 'ok') { e.yes++; yes++; } else if (v === 'fp') { e.no++; no++; }", "if (v === 'ok') { e.no++; no++; } else if (v === 'fp') { e.yes++; yes++; }", "JS: duyet co dao nguoc dung / nham"),
-    ("extension/lib.js", "return [k === 0 ? 0 : Math.max(0, c - h), k === n ? 1 : Math.min(1, c + h)];", "return [Math.max(0, c - h), Math.min(1, c + h)];", "JS: khoang tin cay Wilson o bien 0 va n"),
     ("extension/lib.js", "return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s;", "return s;", "JS: CSV khong escape dau phay / ngoac kep"),
     ("cuboidqc/evaluation/pilot_kit.py", "need = ACCEPT_INJECTED if (key, frame) in bad_shape else ACCEPT_UNCHANGED", "need = ACCEPT_UNCHANGED", "pilot: loi chen chua sua van duoc nhan (nguong box dung)"),
     ("cuboidqc/evaluation/pilot_kit.py", "if qc.angle_diff(qc.yaw_of(g[\"rotation\"]), qc.yaw_of(c[\"rotation\"])) > math.pi / 2:", "if False:", "pilot: IoU khong phan biet box bi lat 180 do"),
@@ -118,7 +116,9 @@ MUTATIONS = [
     ('cuboidqc/core/ensemble.py', 'if not seen:', 'if not found:', 'vote: khac class bi coi la khong co vat'),
     ('cuboidqc/core/ensemble.py', 'if len(c) >= need and ', 'if ', 'vote: box thieu khong can du phieu'),
     ('cuboidqc/core/ensemble.py', 'side = max((same, flip)', 'side = max((same + flip, [])', 'vote: gop huong khong theo so dong'),
-    ('extension/lib.js', "else if (v !== 'fp') todo++;", "else todo++;", 'JS: co bao nham van chan viec nop'),
+    ("extension/lib.js", "else if (verdicts[verdictKey(it.token, issue)] !== 'fp') todo++;", "else todo++;", "JS: co bao nham van chan viec nop"),
+    ("extension/lib.js", "if (verdicts[key] === 'fp') out.push", "if (verdicts[key]) out.push", "JS: log lay ca co khong phai bao nham"),
+    ("extension/lib.js", "(/^[=+\-@]/.test(String(v || '')) ? \"'\" + v : v || '')", "(v || '')", "JS: ghi chu thanh cong thuc Excel"),
 ]
 
 

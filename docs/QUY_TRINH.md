@@ -64,32 +64,30 @@ Quy định trong hướng dẫn annotator [5]:
 ```mermaid
 flowchart TD
     A[Annotator gán nhãn xong, Ctrl+S] --> B[Chạy QC]
-    B --> C{Còn lỗi ERROR<br/>chưa xem?}
-    C -- Có --> D[Bấm từng lỗi: Đúng hoặc Sai]
-    D --> C
-    C -- Không --> E{Có lỗi đánh Đúng?}
-    E -- Có --> F[Sửa box, Ctrl+S]
+    B --> C{Còn lỗi ERROR<br/>chưa báo nhầm?}
+    C -- Có --> D[Bấm từng lỗi: sửa box,<br/>hoặc Báo nhầm kèm ghi chú]
+    D --> F[Ctrl+S]
     F --> B
-    E -- Không --> G[Soát bằng mắt box thiếu]
+    C -- Không --> G[Soát bằng mắt box thiếu]
     G --> H[Đổi state Completed, giao sang stage Validation]
-    H --> I[Reviewer chạy QC, xem file xuất cờ Sai, soát mẫu]
+    H --> I[Reviewer chạy QC, đọc log báo nhầm, soát mẫu]
     I --> J{Đạt?}
     J -- Không: state Rejected, giao về Annotation, đếm 1 vòng --> A
     J -- Đạt --> K[Stage Acceptance, export]
 ```
 
 ### Người gán, sau khi bấm Chạy QC
-1. **Xem từng lỗi** (ERROR trước): bấm dòng để tới box. Lỗi thật đánh `Đúng`, báo nhầm đánh `Sai`.
-2. **Sửa** box có lỗi thật trong CVAT, `Ctrl+S`, **Chạy lại QC**. Lặp đến khi không còn lỗi chưa xử lý.
+1. **Xem từng lỗi** (ERROR trước): bấm dòng để tới box. Cờ sai thì bấm `Báo nhầm` và ghi lý do cho lead.
+2. **Sửa** box có lỗi thật trong CVAT, `Ctrl+S`, **Chạy lại QC**. Lặp đến khi chỉ còn lỗi đã báo nhầm.
 3. **Soát bằng mắt** box còn thiếu: 4 rule không phát hiện được.
 4. **Nộp:** *Menu > Change job state > Completed* [3]; owner/maintainer giao job sang stage `Validation` [2][3].
-   Nếu có cờ đánh `Sai`, bấm `Xuất` và gửi kèm.
+   Có báo nhầm hoặc ghi chú: `Log cho lead` > `Lưu log (.csv)` và gửi kèm.
 
 Cảnh báo (WARNING) không bắt buộc xử lý.
 
 ### Reviewer
 1. Chạy QC lại trên job đã nộp.
-2. Đối chiếu file xuất của người gán, xem lại các cờ đánh `Sai`, soát thêm một số frame.
+2. Đọc log của người gán (mỗi dòng có link tới frame), xem lại các cờ báo nhầm, soát thêm một số frame.
 3. Đạt: stage `Acceptance`. Không đạt: state `Rejected`, giao lại stage `Annotation`, tính **một vòng trả lại**.
    Nếu người nhận không dùng extension thì bấm `Ghi vào job` để cờ nằm trong thuộc tính của box.
 
@@ -99,7 +97,7 @@ State của job có bốn giá trị `new`, `in progress`, `rejected`, `complete
 |---|---|---|
 | QC chạy khi nào | Trước khi nộp, reviewer chạy lại | Chỉ chạy khi người dùng bấm. **Chưa có** bắt buộc |
 | Điều kiện nộp | Không còn lỗi ERROR chưa xử lý | Panel nhắc bước tiếp theo, **không chặn** |
-| Cờ báo nhầm | Đánh `Sai`, reviewer xem lại | Lưu trong trình duyệt của người gán, **phải xuất file** mới chuyển được; chưa có ô lý do |
+| Cờ báo nhầm | `Báo nhầm` kèm ghi chú, lead xem lại | Lưu trong trình duyệt của người gán, **phải lưu log** rồi gửi file |
 | Reviewer báo lỗi ở đâu | Danh sách cờ trong panel (vì Review mode không dùng cho 3D [3]) | Có |
 | Đếm vòng trả lại | Mỗi lần giao lại về Annotation | Chỉ có trong bộ pilot (`pilot_kit`) |
 | Tự động hóa | Webhook `update:job` gọi server QC khi job đổi trạng thái [7] | **Chưa làm** |

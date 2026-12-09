@@ -35,7 +35,7 @@ Chạy lại từ đầu: đổi `--prefix` và xóa `data/pilot/rounds.csv`, `d
 
 ## Mỗi người làm
 1. Mở đúng job của mình (xem `plan.csv`). Bấm giờ: `pilot_kit start --task "<tên task>"`.
-2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, đánh `Đúng` / `Sai`, sửa box.
+2. **baseline:** soát và sửa bằng mắt, không mở panel QC. **tool:** bấm Chạy QC, sửa box, cờ sai thì bấm `Báo nhầm`.
 3. Lưu trong CVAT (Ctrl+S), rồi nộp: `pilot_kit review --task "<tên task>"`.
 4. Bị trả lại thì tìm tiếp và nộp lại. Mỗi lần nộp đều được ghi, nên không nộp thử.
 

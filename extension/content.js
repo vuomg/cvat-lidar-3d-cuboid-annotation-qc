@@ -8,7 +8,7 @@
 
   const SEV_COLOR = { ERROR: '#ef5350', WARNING: '#ffb74d', INFO: '#8b93a1' };
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  showRules: false, openRules: new Set(), layout: null, verdicts: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
+                  showRules: false, openRules: new Set(), layout: null, verdicts: {}, leadNotes: {}, showReview: false, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -234,8 +234,7 @@
     .lnk { background: none; border: 0; color: var(--warn); cursor: pointer; font-size: 11.5px; padding: 2px 4px; }
     .warnpop { margin: 0 14px 8px; padding: 8px 10px; background: #2a2412; border: 1px solid #4a3d16; border-radius: 8px; color: #ffd27a; font-size: 11.5px; line-height: 1.5; max-height: 120px; overflow: auto; }
     .step { margin: 0 12px 6px; padding: 5px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 650; background: #3a2a2d; color: #ffb3b3; cursor: help; }
-    .step.s2 { background: #3a3320; color: var(--warn); }
-    .step.s3 { background: #1b3b2b; color: #a8f0cc; }
+    .step.s2 { background: #1b3b2b; color: #a8f0cc; }
     .tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 12px 6px; }
     .tools .cnt { color: var(--tx); font-size: 11.5px; min-width: 70px; text-align: center; }
     .nav { display: inline-flex; align-items: center; gap: 4px; }
@@ -261,13 +260,11 @@
     .status { display: flex; align-items: center; }
     .nrow { display: flex; align-items: flex-start; gap: 6px; }
     .nrow .note { flex: 1; min-width: 0; }
-    .vbs { flex: none; display: inline-flex; gap: 3px; }
-    .vb { min-width: 34px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--mut); font-size: 12px; cursor: pointer; padding: 0; line-height: 1; }
+    .vb { flex: none; white-space: nowrap; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--mut); font-size: 12px; cursor: pointer; padding: 0 8px; line-height: 1; }
     .vb:hover { border-color: var(--acc); color: var(--tx); opacity: 1; }
-    .vbs.set .vb:not(.on) { opacity: .45; }
-    .vbs.set .vb:not(.on):hover { opacity: 1; }
-    .vb.ok.on { background: var(--ok); border-color: var(--ok); color: #06210f; font-weight: 700; }
     .vb.fp.on { background: var(--err); border-color: var(--err); color: #2b0708; font-weight: 700; }
+    input.ln { display: block; box-sizing: border-box; width: 100%; margin: 3px 0 2px; background: var(--bg); color: var(--tx); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; font-size: 12px; }
+    input.ln:focus { outline: none; border-color: var(--acc); }
     .review { padding: 2px 14px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
     .review .rv { margin-top: 4px; } .review .rl { padding: 2px 0; color: #b4bbc9; }
     button.b.ghost.on { border-color: var(--acc); color: var(--acc); background: #1c2a3f; }
@@ -321,7 +318,7 @@
     } catch (e) { /* du lieu hong: bo qua */ }
   }
 
-  // ---------------------------------------------------------------- duyet co: nguoi dung danh dau tung co dung / nham
+  // ---------------------------------------------------------------- bao nham: nguoi gan danh dau co sai, ghi chu cho lead, luu log
   const verdictStoreKey = () => `cuboidQc:verdicts:${state.job.origin}:${state.job.jobId}`;
 
   function loadVerdicts() {
@@ -335,6 +332,33 @@
     try { localStorage.setItem(verdictStoreKey(), JSON.stringify(state.verdicts)); } catch (e) { /* day bo nho: bo qua */ }
   }
 
+  const noteStoreKey = () => `cuboidQc:notes:${state.job.origin}:${state.job.jobId}`;
+
+  function loadLeadNotes() {
+    try {
+      const o = JSON.parse(localStorage.getItem(noteStoreKey()) || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  }
+
+  /** Luu ngay khi go, KHONG render lai (render se lam mat con tro trong o nhap). */
+  function setLeadNote(key, text) {
+    if (text) state.leadNotes[key] = text; else delete state.leadNotes[key];
+    try { localStorage.setItem(noteStoreKey(), JSON.stringify(state.leadNotes)); } catch (e) { /* day bo nho: bo qua */ }
+  }
+
+  const noteInput = (key, placeholder) => h('input', { type: 'text', class: 'ln', placeholder, value: state.leadNotes[key] || '',
+    onclick: (e) => e.stopPropagation(), oninput: (e) => setLeadNote(key, e.target.value) });
+
+  function clearMarks() {
+    state.verdicts = {};
+    state.leadNotes = {};
+    state.confirmClear = false;
+    saveVerdicts();
+    try { localStorage.removeItem(noteStoreKey()); } catch (e) { /* bo qua */ }
+    render();
+  }
+
   function setVerdict(key, v) {
     if (v) state.verdicts[key] = v; else delete state.verdicts[key];
     state.confirmClear = false;
@@ -342,22 +366,27 @@
     render();
   }
 
-  async function copyCsv() {
+  /** Tai file CSV log bao nham ve may (BOM de Excel doc dung tieng Viet). */
+  function saveLog() {
     const r = state.last && state.last.result;
     if (!r) return;
-    const csv = L.verdictCsv(state.job.jobId, r.items, state.verdicts, state.uiIds);
-    try {
-      await navigator.clipboard.writeText(csv);
-      setMsg(`Đã sao chép CSV (${csv.trim().split(NL).length - 1} dòng). Dán vào file .csv hoặc gửi cho nhóm.`);
-    } catch (e) {
-      setMsg('', 'Trình duyệt không cho sao chép tự động. Cho phép clipboard cho trang này rồi thử lại.');
-    }
+    const info = { jobId: state.job.jobId, origin: state.job.origin, taskId: state.job.taskId, rulesId: r.rules_id || '' };
+    const csv = L.fpLogCsv(info, r.items, state.verdicts, state.leadNotes, state.uiIds);
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bao_nham_job${info.jobId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setMsg(`Đã lưu ${a.download} vào thư mục tải về. Gửi file cho lead.`);
   }
 
   async function copyJson() {
     const r = state.last && state.last.result;
     if (!r) return;
-    const js = L.verdictJson(state.job.jobId, r.items, state.verdicts, state.uiIds);
+    const js = L.verdictJson(state.job.jobId, r.items, state.verdicts, state.uiIds, state.leadNotes);
     try {
       await navigator.clipboard.writeText(js);
       setMsg(`Đã sao chép JSON (${JSON.parse(js).flags.length} cờ, kèm mức lệch). Dán vào file .json.`);
@@ -709,7 +738,7 @@
     // ---- dong tom tat: so box, bo luat, so luu y, xuat ket qua duyet
     const warns = r ? r.warnings : [];
     const stale = !!(r && r.rules_id && state.rules && state.rules.rules_id !== r.rules_id);
-    const sum = r && r.items.length ? L.verdictSummary(r.items, state.verdicts) : null;
+    const marked = r ? L.fpCases(r.items, state.verdicts) : [];
     const msgTip = state.msg.startsWith('Đã chọn') ? state.msg + '. Camera chưa căn giữa thì nhấp đúp vào box trong CVAT.' : state.msg;
     const strip = r ? h('div', { class: 'strip' },
       h('span', { class: 'sm', title: msgTip || `Chạy với bộ luật ${presetName(r.preset)}, mã ${r.rules_id}${r.rules_modified ? ' (đã chỉnh)' : ''}` +
@@ -718,22 +747,21 @@
         state.msg || `${r.summary.cuboids} box${r.rules_modified ? ', luật đã chỉnh' : ''}${state.last.restoredAt ? ', kết quả cũ' : ''}`),
       warns.length ? h('button', { class: 'lnk', onclick: () => { state.showWarn = !state.showWarn; render(); } },
         `${warns.length} lưu ý`) : null,
-      sum && sum.total ? h('button', { class: 'b sm ghost' + (state.showReview ? ' on' : ''),
-        title: `Đúng ${sum.yes}, sai ${sum.no}. Mở để xem tỷ lệ và sao chép CSV, JSON`,
+      h('button', { class: 'b sm ghost' + (state.showReview ? ' on' : ''), title: 'Các cờ báo nhầm và ghi chú gửi lead',
         onclick: () => { state.showReview = !state.showReview; render(); } },
-        sum.reviewed ? `Duyệt ${sum.reviewed}/${sum.total} \u2022 Xuất` : 'Xuất') : null) : null;
+        marked.length ? `Log cho lead (${marked.length})` : 'Log cho lead')) : null;
     const warnPop = r && state.showWarn && warns.length ? h('div', { class: 'warnpop' }, warns.map((w) => h('div', {}, '• ' + w))) : null;
     const staleBox = stale ? h('div', { class: 'hint' }, h('span', {}, 'Luật đã đổi.'),
       h('button', { class: 'b sm', onclick: run }, 'Chạy lại')) : null;
 
     // ---- viec tiep theo: nguoi dung khong phai tu doan sau khi quet xong
     const next = r ? L.nextStep(r.items, state.verdicts) : null;
-    const STEPS = { 1: () => `Bước 1: xem ${next.todo} lỗi, đánh Đúng hoặc Sai`, 2: () => `Bước 2: sửa ${next.fix} lỗi, Ctrl+S, Chạy lại QC`,
-                    3: () => 'Bước 3: soát box thiếu rồi nộp' };
+    const STEPS = { 1: () => `Bước 1: sửa ${next.todo} lỗi hoặc Báo nhầm, Ctrl+S, Chạy lại QC`, 2: () => 'Bước 2: soát box thiếu rồi nộp' };
     const stepBar = next ? h('div', { class: 'step s' + next.step, title: [
-      '1. Bấm từng lỗi để tới box. Lỗi thật: Đúng. Báo nhầm: Sai.',
-      '2. Sửa box trong CVAT, Ctrl+S, rồi Chạy lại QC cho đến khi hết lỗi.',
-      '3. Soát bằng mắt box còn thiếu (tool không bắt được).',
+      '1. Bấm từng lỗi để tới box. Lỗi thật: sửa trong CVAT. Cờ sai: bấm Báo nhầm và ghi lý do.',
+      '   Sửa xong Ctrl+S rồi Chạy lại QC cho đến khi hết lỗi.',
+      '2. Soát bằng mắt box còn thiếu (tool không bắt được).',
+      'Có báo nhầm hoặc ghi chú: Log cho lead > Lưu log, gửi file kèm.',
       'Nộp: Menu > Change job state > Completed, rồi giao job sang stage Validation.',
       `Cảnh báo (${next.warnings}) không bắt buộc xử lý.`].join(NL) }, STEPS[next.step]()) : null;
 
@@ -759,20 +787,18 @@
       h('span', { class: 'seg' }, seg('object', 'Đối tượng', 'Gom theo đối tượng (nên dùng: sửa từng đối tượng một)'), seg('frame', 'Frame', 'Gom theo frame')),
       sevSel, issueSel) : null;
 
-    // ---- tong ket duyet co (do chinh xac thuc te theo loai co, khoang tin cay Wilson 95%)
-    const pct = (x) => Math.round(x * 100) + '%';
-    const review = sum && sum.total && state.showReview ? h('div', { class: 'review' },
+    // ---- log cho lead
+    const byIssue = marked.reduce((m, c) => m.set(c.issue, (m.get(c.issue) || 0) + 1), new Map());
+    const review = r && state.showReview ? h('div', { class: 'review' },
       h('div', { class: 'rv' },
-        sum.issues.map((e) => h('div', { class: 'rl' }, h('b', {}, nameOf(e.issue)), e.n ?
-          `: đúng ${e.yes}/${e.n} = ${pct(e.p)} (95%: ${pct(e.ci[0])} đến ${pct(e.ci[1])})` + (e.total > e.n ? `, còn ${e.total - e.n}` : '') :
-          `: chưa duyệt (${e.total} cờ)`)),
-        h('div', { class: 'm', style: 'margin:4px 0', title: 'Mẫu nhỏ thì khoảng tin cậy rộng' }, 'Chỉ tính cờ đã duyệt'),
-        h('div', { class: 'acts2', style: 'position:static;border:0;padding:4px 0 0' },
-          h('button', { class: 'b sm', onclick: copyCsv }, 'Sao chép CSV'),
-          h('button', { class: 'b sm', onclick: copyJson }, 'Sao chép JSON'),
+        h('div', { class: 'rl' }, marked.length ? 'Báo nhầm: ' + [...byIssue].map(([i, n]) => `${nameOf(i)} ${n}`).join(', ') : 'Chưa đánh dấu báo nhầm nào.'),
+        noteInput('', 'Ghi chú chung cho lead (vd. frame thiếu box)'),
+        h('div', { class: 'acts2', style: 'position:static;border:0;padding:6px 0 0' },
+          h('button', { class: 'b sm', title: 'Tải file CSV: báo nhầm, ghi chú, link tới frame', onclick: saveLog }, 'Lưu log (.csv)'),
+          h('button', { class: 'b sm ghost', title: 'Mọi cờ kèm mức lệch', onclick: copyJson }, 'Sao chép JSON'),
           state.confirmClear ?
-            h('button', { class: 'b sm warn', onclick: () => { state.verdicts = {}; state.confirmClear = false; saveVerdicts(); render(); } }, 'Chắc chắn xóa?') :
-            h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa duyệt')))) : null;
+            h('button', { class: 'b sm warn', onclick: clearMarks }, 'Chắc chắn xóa?') :
+            h('button', { class: 'b sm ghost', onclick: () => { state.confirmClear = true; render(); } }, 'Xóa đánh dấu')))) : null;
 
     // ---- danh sach
     ensureUiIds();
@@ -795,12 +821,14 @@
             const issue = L.noteIssue(n);
             const key = issue ? L.verdictKey(it.token, issue) : null;
             const cur = key ? state.verdicts[key] : null;
-            const vb = (kind, text, tip) => h('button', { class: 'vb ' + kind + (cur === kind ? ' on' : ''),
-              title: cur === kind ? 'Bấm lại để bỏ chọn' : tip, 'aria-pressed': String(cur === kind),
-              onclick: (e) => { e.stopPropagation(); setVerdict(key, cur === kind ? null : kind); } }, text);
-            return h('div', { class: 'nrow' },
-              h('div', { class: 'note', title: (issue ? helpOf(issue) + NL : '') + n }, L.actionOf(n, state.uiIds) || n),
-              key ? h('span', { class: 'vbs' + (cur ? ' set' : '') }, vb('ok', 'Đúng', 'Cờ đúng (lỗi thật)'), vb('fp', 'Sai', 'Báo nhầm')) : null);
+            const marked = cur === 'fp';
+            return h('div', {},
+              h('div', { class: 'nrow' },
+                h('div', { class: 'note', title: (issue ? helpOf(issue) + NL : '') + n }, L.actionOf(n, state.uiIds) || n),
+                key ? h('button', { class: 'vb fp' + (marked ? ' on' : ''), 'aria-pressed': String(marked),
+                  title: marked ? 'Bấm lại để bỏ đánh dấu' : 'Cờ này sai: box vốn đúng',
+                  onclick: (e) => { e.stopPropagation(); setVerdict(key, marked ? null : 'fp'); } }, 'Báo nhầm') : null),
+              marked ? noteInput(key, 'Ghi chú cho lead (vì sao nhầm)') : null);
           }),
           explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text) : null));
     };
@@ -1009,7 +1037,7 @@
     state.job = job;
     if (changed) {
       state.last = null; state.msg = ''; state.err = ''; state.active = null; state.uiIds = null;
-      state.verdicts = job ? loadVerdicts() : {}; state.showReview = false; state.confirmClear = false;
+      state.verdicts = job ? loadVerdicts() : {}; state.leadNotes = job ? loadLeadNotes() : {}; state.showReview = false; state.confirmClear = false;
       if (job) restoreLast();
     }
     if (!host) build();

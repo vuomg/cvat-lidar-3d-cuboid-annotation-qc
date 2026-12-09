@@ -219,15 +219,6 @@
     return groups;
   }
 
-  /** Khoang tin cay Wilson 95% cho ty le k/n (giong cuboidqc/evaluation/precision.py); null khi n = 0. */
-  function wilson(k, n) {
-    if (n <= 0) return null;
-    const z = 1.96, p = k / n, d = 1 + (z * z) / n;
-    const c = (p + (z * z) / (2 * n)) / d;
-    const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
-    return [k === 0 ? 0 : Math.max(0, c - h), k === n ? 1 : Math.min(1, c + h)];
-  }
-
   /** Ten loai co o dau mot ghi chu ("BOX_OFFSET: dich ..."); null neu khong co. */
   function noteIssue(note) {
     const m = /^([A-Z][A-Z_]+):/.exec(String(note || ''));
@@ -236,29 +227,20 @@
 
   const verdictKey = (token, issue) => token + '|' + issue;
 
-  /** Tong ket duyet co: moi (box, loai co) mot phan quyet 'ok' (co that) hoac 'fp' (bao nham). Chua duyet thi khong tinh vao ty le. */
-  function verdictSummary(items, verdicts) {
-    const by = new Map();
-    let yes = 0, no = 0, total = 0;
-    for (const it of items) {
+  /** Cac co bi nguoi gan danh dau bao nham ('fp'), moi (box, loai co) mot lan. */
+  function fpCases(items, verdicts) {
+    const out = [];
+    for (const item of items) {
       const seen = new Set();
-      for (const n of it.notes || []) {
-        const issue = noteIssue(n);
+      for (const note of item.notes || []) {
+        const issue = noteIssue(note);
         if (!issue || seen.has(issue)) continue;
         seen.add(issue);
-        total++;
-        const e = by.get(issue) || { issue, yes: 0, no: 0, total: 0 };
-        e.total++;
-        const v = verdicts[verdictKey(it.token, issue)];
-        if (v === 'ok') { e.yes++; yes++; } else if (v === 'fp') { e.no++; no++; }
-        by.set(issue, e);
+        const key = verdictKey(item.token, issue);
+        if (verdicts[key] === 'fp') out.push({ item, issue, note, key });
       }
     }
-    const issues = [...by.values()].sort((a, b) => a.issue.localeCompare(b.issue)).map((e) => {
-      const n = e.yes + e.no;
-      return { ...e, n, p: n ? e.yes / n : null, ci: wilson(e.yes, n) };
-    });
-    return { issues, yes, no, total, reviewed: yes + no };
+    return out;
   }
 
   const csvCell = (v) => {
@@ -266,20 +248,21 @@
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
 
-  /** CSV ket qua duyet: moi dong mot (box, loai co), kem phan quyet (ok / fp / de trong neu chua duyet). */
-  function verdictCsv(jobId, items, verdicts, uiIds) {
-    const rows = [['job', 'frame', 'object_id', 'track_id', 'class', 'issue', 'severity', 'verdict', 'note']];
-    for (const it of items) {
-      const done = new Set();
-      for (const n of it.notes || []) {
-        const issue = noteIssue(n);
-        if (!issue || done.has(issue)) continue;
-        done.add(issue);
-        const cid = uiIdOf(uiIds, it);
-        rows.push([jobId, it.frame, cid === null ? '' : cid, it.track_id === null || it.track_id === undefined ? '' : it.track_id,
-                   it.label, issue, it.severity, verdicts[verdictKey(it.token, issue)] || '', n]);
-      }
+  /** O ghi chu do nguoi go: Excel coi chuoi mo dau bang = + - @ la cong thuc. */
+  const plainText = (v) => (/^[=+\-@]/.test(String(v || '')) ? "'" + v : v || '');
+
+  /**
+   * Log cho lead: moi case bao nham mot dong (kem ghi chu va link toi frame), cuoi cung la ghi chu chung (khoa '').
+   * info = {jobId, origin, taskId, rulesId}.
+   */
+  function fpLogCsv(info, items, verdicts, notes, uiIds) {
+    const rows = [['job', 'frame', 'object_id', 'class', 'issue', 'severity', 'qc_note', 'lead_note', 'link', 'rules_id']];
+    for (const c of fpCases(items, verdicts)) {
+      const cid = uiIdOf(uiIds, c.item);
+      rows.push([info.jobId, c.item.frame, cid === null ? '' : cid, c.item.label, c.issue, c.item.severity, c.note,
+                 plainText(notes[c.key]), objectUrl(info.origin, info.taskId, info.jobId, c.item), info.rulesId]);
     }
+    if (notes['']) rows.push([info.jobId, '', '', '', 'GENERAL', '', '', plainText(notes['']), '', info.rulesId]);
     return rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
   }
 
@@ -306,8 +289,8 @@
     return null;
   }
 
-  /** JSON ket qua: moi (box, loai co) mot muc, kem `deviation` (lech ve cai gi) va phan quyet (ok / fp / null neu chua duyet). */
-  function verdictJson(jobId, items, verdicts, uiIds) {
+  /** JSON ket qua: moi (box, loai co) mot muc, kem `deviation` (lech ve cai gi) va danh dau bao nham ('fp' / null) va ghi chu cho lead. */
+  function verdictJson(jobId, items, verdicts, uiIds, notes) {
     const flags = [];
     for (const it of items) {
       const done = new Set();
@@ -320,7 +303,8 @@
           frame: it.frame, object_id: cid === null ? null : cid,
           track_id: it.track_id === null || it.track_id === undefined ? null : it.track_id,
           class: it.label, issue, severity: it.severity,
-          verdict: verdicts[verdictKey(it.token, issue)] || null,
+          verdict: verdicts[verdictKey(it.token, issue)] === 'fp' ? 'fp' : null,
+          lead_note: (notes && notes[verdictKey(it.token, issue)]) || null,
           deviation: deviationOf(n), note: n,
         });
       }
@@ -356,18 +340,16 @@
     return `${r.summary.flagged} mục xem \u2022 +${r.stats.suggestions} box gợi ý`;
   }
 
-  /** Viec tiep theo sau khi quet. Chi muc ERROR moi chan: 1 = con loi chua xem, 2 = con loi that phai sua roi quet lai, 3 = nop duoc. */
+  /** Viec tiep theo sau khi quet. Chi muc ERROR chua bao nham moi chan: 1 = con loi phai sua (roi quet lai), 2 = nop duoc. */
   function nextStep(items, verdicts) {
-    let todo = 0, fix = 0, warnings = 0;
+    let todo = 0, warnings = 0;
     for (const it of items) {
       for (const issue of new Set((it.notes || []).map(noteIssue).filter(Boolean))) {
-        const v = verdicts[verdictKey(it.token, issue)];
         if (it.severity !== 'ERROR') warnings++;
-        else if (v === 'ok') fix++;
-        else if (v !== 'fp') todo++;
+        else if (verdicts[verdictKey(it.token, issue)] !== 'fp') todo++;
       }
     }
-    return { step: todo ? 1 : fix ? 2 : 3, todo, fix, warnings };
+    return { step: todo ? 1 : 2, todo, warnings };
   }
 
   function filterItems(items, f) {
@@ -376,6 +358,6 @@
 
   return { SEV_ORDER, parseJobUrl, csrfFromCookie, objectUrl, isEmptyBody, planSteps, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, applyPlan, filterItems,
-           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, wilson, noteIssue, verdictKey, verdictSummary, verdictCsv, deviationOf, verdictJson, actionOf,
+           uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, deviationOf, verdictJson, actionOf,
            commonIssues, footText, nextStep };
 });
