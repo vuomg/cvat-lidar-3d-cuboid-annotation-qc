@@ -219,7 +219,6 @@
     .kpi .l { display: block; font-size: 11px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kpi.e .v { color: var(--err); } .kpi.w .v { color: var(--warn); } .kpi.f .v { color: var(--fp); } .kpi.ok .v { color: var(--ok); } .kpi.z .v { color: var(--tx3); }
     .chips { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 var(--pad) 8px; }
-    .chips .seg { margin-right: 2px; } .chips .segb { height: 24px; } .segb b { font-weight: 600; color: var(--tx); }
     .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line);
             background: var(--s1); color: var(--tx2); font-size: 12px; cursor: pointer; white-space: nowrap; }
     .chip:hover { color: var(--tx); border-color: var(--line2); }
@@ -1031,12 +1030,8 @@
     // ---- loc theo loai co: chip co so dem (loai co loi len truoc)
     const errOf = new Map(ov ? ov.byIssue.map((x) => [x.issue, x.errors]) : []);
     const chipList = Object.keys(counts).sort((a, b) => (errOf.get(b) || 0) - (errOf.get(a) || 0) || counts[b] - counts[a] || a.localeCompare(b));
-    const bySev = r && r.summary && r.summary.by_severity ? r.summary.by_severity : {};
-    const sevBtn = (sev, text) => h('button', { class: 'segb' + (state.filter.severity === sev ? ' on' : ''), 'aria-pressed': String(state.filter.severity === sev),
-      onclick: () => { state.filter.severity = sev; render(); } }, text);
-    const chips = r && r.items.length && chipList.length ? h('div', { class: 'chips', role: 'toolbar', 'aria-label': 'Lọc theo mức độ và loại cờ' },
-      h('span', { class: 'seg', role: 'group', 'aria-label': 'Mức độ' }, sevBtn('', 'Tất cả'),
-        sevBtn('ERROR', ['Lỗi ', h('b', { class: 'num' }, bySev.ERROR || 0)]), sevBtn('WARNING', ['Cảnh báo ', h('b', { class: 'num' }, bySev.WARNING || 0)])),
+    // loc theo muc do: bam o so lieu Loi / Canh bao o tren (khong lap lai o day)
+    const chips = r && r.items.length && chipList.length ? h('div', { class: 'chips', role: 'toolbar', 'aria-label': 'Lọc theo loại cờ' },
       chipList.map((i) => h('button', { class: 'chip' + (state.filter.issue === i ? ' on' : ''), 'aria-pressed': String(state.filter.issue === i), title: helpOf(i),
                                         onclick: () => { state.filter.issue = state.filter.issue === i ? '' : i; render(); } },
         h('span', { class: 'dot' + (errOf.get(i) ? ' e' : '') }), nameOf(i), h('b', {}, counts[i])))) : null;

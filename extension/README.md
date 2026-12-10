@@ -33,7 +33,7 @@ Panel có 3 tab: **Kết quả**, **Báo cáo**, **Luật**.
 | **Chạy QC** (nút chính) | Đọc job, nạp point cloud (lần đầu; sau đó dùng cache của server), chạy kiểm tra, hiện danh sách lỗi. Chỉ đọc, không ghi gì. Nút phụ **Gửi lead** mở tab Báo cáo |
 | Dải hướng dẫn | Bước 1: còn N lỗi phải sửa hoặc Báo nhầm. Bước 2: hết lỗi, soát box thiếu rồi nộp. Rê chuột để xem đủ quy trình |
 | 4 ô số liệu | Lỗi cần sửa, Cảnh báo, Báo nhầm, % box có cờ. Bấm ô Lỗi / Cảnh báo để lọc, ô Báo nhầm để mở Báo cáo |
-| Hàng lọc | **Tất cả / Lỗi / Cảnh báo** và chip theo loại cờ (kèm số). Khi đang lọc có dòng "Đang lọc" và nút **Bỏ lọc** |
+| Hàng lọc | Chip theo loại cờ (kèm số). Lọc theo mức độ bằng ô **Lỗi cần sửa** / **Cảnh báo** ở trên. Khi đang lọc có dòng "Đang lọc" và nút **Bỏ lọc** |
 | Danh sách lỗi | Gom theo **Đối tượng** (mặc định) hoặc **Frame**. Huy hiệu **#23** là **ID đối tượng ở danh sách bên phải của CVAT**. Vạch trái: đỏ = lỗi, vàng = cảnh báo, tím = đã báo nhầm hết |
 | Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó**. Không tải lại trang. Bấm tiêu đề "Frame N" để chỉ nhảy frame. **Trước / Sau** hoặc phím **J / K** (khi con trỏ ở trong panel) |
 | **Báo nhầm** | Đánh dấu cờ sai, ghi lý do cho lead. Dòng bị gạch, không còn chặn bước nộp |

@@ -139,13 +139,13 @@ cvat-lidar-3d-cuboid-annotation-qc/
 │   ├── core/                  # qc (checker), boxfit, fixes, lidar, pcdio, qcprofile
 │   ├── cvat/                  # adapter, client REST, runner (phân tích một job, chỉ đọc), gate, setup, demo, calibrate
 │   ├── server/app.py          # server QC local cho extension
-│   └── evaluation/            # đánh giá trên lỗi chèn, held-out, quét ngưỡng, bộ công cụ pilot
+│   └── evaluation/            # đánh giá trên lỗi chèn, held-out, quét ngưỡng, demo quét so với GT, bộ công cụ pilot
 ├── extension/                 # extension trình duyệt (Manifest V3) + test JS
 ├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, copy_token.ps1, run_server.py, make_synthetic.py
 ├── configs/                   # presets/ (n2_04c mặc định, nuscenes, guideline_v1, guideline_plus), profile*.json (thống kê),
 │                              # config*.json (ngưỡng), guideline.json, pilot_plan.csv (kế hoạch pilot đã chốt)
 ├── docs/                      # hướng dẫn pilot, guideline pilot, đối chiếu guideline, quy trình, reports/
-├── tests/                     # 428 test Python + kiểm tra đột biến (104 đột biến)
+├── tests/                     # 438 test Python + kiểm tra đột biến (104 đột biến)
 ├── Dockerfile, docker-compose.yml, docker-compose.pilot.yml   # server QC (bản pilot: bộ n2_04c + ego pose của cảnh)
 └── data/                      # sinh ra khi chạy (demo, log, báo cáo); không đưa vào git
 ```
@@ -190,6 +190,16 @@ Mọi con số dưới đây đo trên **lỗi tự chèn vào nhãn nuScenes Mi
 
 Báo cáo đầy đủ: [`docs/reports/`](docs/reports/).
 
+**Demo quét so với đáp án trên 8 cảnh pilot** ([`docs/reports/scan_vs_gt.md`](docs/reports/scan_vs_gt.md), bộ mặc định `n2_04c`,
+đúng đường phân tích của extension, đo lại được bằng `python -m cuboidqc.evaluation.scan_vs_gt`):
+- Bắt **49/49** lỗi chèn thuộc 4 kiểm tra của đề (hướng ngược, kích thước, box trùng, box ma).
+- 15 box lệch vị trí không nằm trong 4 kiểm tra đó (`BOX_OFFSET` tắt): 6 vẫn có cờ nhờ kiểm tra khác, 9 bị sót.
+- Cờ trên box nuScenes gốc: 162/10.464 box (2%), là cận trên của báo nhầm.
+- Quét mất vài giây mỗi cảnh trên máy cá nhân.
+- Bản HTML `data/scan_vs_gt.html` (sinh cùng lệnh trên, không commit, mở bằng trình duyệt) có trình phát từng frame như video,
+  xem 2D hoặc 3D, bật/tắt từng lớp: GT (đáp án), lỗi chèn, tool bắt (cờ + bắt/sót), box khác; kèm ảnh nhìn từ trên xuống cho từng lỗi chèn.
+- Lỗi chèn ở mức rõ, và ngưỡng ít điểm đã chỉnh trên chính các cảnh này, nên con số có thể lạc quan.
+
 **Trên CVAT thật** (scene-0553, 1.142 cuboid, 9 lỗi chèn): bắt **9/9**, 27 cuboid bị cờ; IoU 3D của các box lỗi **0,12 → 0,89**
 khi áp dụng gợi ý (đo bằng chức năng tự áp dụng, nay đã bỏ).
 
@@ -232,7 +242,7 @@ người làm quyết định và tự sửa.
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 428 test (hình học, checker, gợi ý sửa, CVAT, server)
+python -W error::ResourceWarning -m unittest discover -s tests   # 438 test (hình học, checker, gợi ý sửa, CVAT, server)
 node --test extension/test/lib.test.js extension/test/syntax.test.js   # 50 test JS (logic extension)
 python tests/mutation_check.py                                   # phá code có chủ đích: 104 đột biến, test phải bắt hết
 ```
