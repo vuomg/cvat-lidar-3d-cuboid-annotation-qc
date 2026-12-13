@@ -260,9 +260,6 @@ class TestFrameCache(unittest.TestCase):
         self.assertEqual(c.size, 24 * 100)
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(ROOT, "data", "demo_data", "annotations.json"))
-                     and os.path.exists(os.path.join(ROOT, "configs", "profile.json")), "can data/demo_data va configs/profile.json")
-
 def _fake_ids(labels_spec):
     """ID label / attribute gia cho du lieu demo (thay cho id that cua CVAT)."""
     label_ids = {l["name"]: i + 1 for i, l in enumerate(labels_spec)}
@@ -274,6 +271,8 @@ def _fake_ids(labels_spec):
     return label_ids, attr_ids
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(ROOT, "data", "demo_data", "annotations.json"))
+                     and os.path.exists(os.path.join(ROOT, "configs", "profile.json")), "can data/demo_data va configs/profile.json")
 class TestDemoThroughServer(unittest.TestCase):
     """Chay qua HTTP tren du lieu demo that: phai bat 9/9 loi chen, giong cvat_qc.analyze_job."""
 
@@ -313,8 +312,8 @@ class TestDemoThroughServer(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(body["summary"]["cuboids"], 1142)
         # 27 co goc + co theo guideline: 7 LONG_OCCLUSION, 2 YAW_JUMP va TRACK_SIZE_DRIFT. Box chen loi kich thuoc (x2) chua
-        # nhieu diem hon box dung nen duoc chon lam keyframe chuan: khi do da so frame con lai bi bao lech (WARNING) - xem
-        # docs/GUIDELINE_COVERAGE.md. Day la du lieu nuScenes (kich thuoc khong khoa theo track), khong phai du lieu cua nhom.
+        # nhieu diem hon box dung nen duoc chon lam keyframe chuan: khi do da so frame con lai bi bao lech (WARNING).
+        # Day la du lieu nuScenes (kich thuoc khong khoa theo track), khong phai du lieu cua nhom.
         self.assertEqual(body["summary"]["flagged"], 67)          # 73 truoc khi BOX_OFFSET bo qua cho de nghi dich toi nam duoi ket cau cao (6 co, khong co co chen)
         self.assertEqual(body["warnings"], [])                       # co ego pose, du label, du point cloud
         # so voi cach tinh truc tiep

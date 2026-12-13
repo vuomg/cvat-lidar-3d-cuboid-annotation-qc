@@ -19,7 +19,7 @@ Hướng dẫn từ đầu đến khi dùng được nút **QC** trong CVAT. Cá
 git clone https://github.com/vuomg/cvat-lidar-3d-cuboid-annotation-qc.git
 cd cvat-lidar-3d-cuboid-annotation-qc
 pip install -r requirements.txt
-python -W error::ResourceWarning -m unittest discover -s tests     # kỳ vọng: OK (bỏ qua test cần dữ liệu demo nếu chưa tạo)
+python -W error::ResourceWarning -m unittest discover -s tests     # kỳ vọng: OK (chưa tạo dữ liệu demo thì có 5 test được bỏ qua)
 ```
 
 ## 2. Chỉ chạy QC (không cần CVAT)
@@ -29,6 +29,8 @@ python -m cuboidqc.core.qc --dataroot <thư mục nuScenes> --version v1.0-mini 
 ```
 In tóm tắt số cờ theo loại và ghi `data\report.csv`. Cần cả point cloud (`samples\LIDAR_TOP`) để chạy checker `BOX_OFFSET`;
 thêm `--no-points` để bỏ checker này.
+Lệnh này chạy **mọi checker** (cả phần mở rộng) với ngưỡng mặc định trong code, nên số cờ khác với panel của extension,
+nơi mặc định chỉ bật 4 kiểm tra của đề.
 
 ## 3. Dùng trong CVAT bằng extension
 
@@ -43,7 +45,10 @@ docker compose up -d --build
 được chương trình khác chạy trên cùng máy**, nên chỉ dùng trên máy bạn dùng một mình. Máy dùng chung: bỏ dòng `command: ["--no-auth"]` trong
 `docker-compose.yml`, chạy `powershell -File scripts/copy_token.ps1` (chép token vào clipboard) rồi dán vào Tùy chọn extension.
 Cổng chỉ được publish ra `127.0.0.1:1836` của máy bạn (không ra mạng LAN); trong container server nghe `0.0.0.0` nên
-**đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**. Có ego pose của demo (kiểm tra hướng ngược):
+**đừng bỏ tiền tố `127.0.0.1:` trong `docker-compose.yml`**.
+
+**Kiểm tra hướng ngược cần ego pose.** `docker compose up` thường không có ego pose nên kiểm tra này bị bỏ qua. Để bật cho job
+demo (cần `data/demo_data`, tạo ở mục 5):
 `docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`. Dừng: `docker compose down`
 (thêm `-v` nếu muốn xóa cả token). Chạy test Python trong container:
 `docker compose --profile test run --rm tests`.
@@ -83,17 +88,6 @@ Không cần: extension không ghi cờ vào job (chỉ thêm track mới khi b�
 Extension không sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
 
-### Đăng nhập CVAT local (file `.env.cvat`) và dựng job demo
-Sao chép `.env.cvat.example` thành `.env.cvat` (hoặc dùng file `.env.cvat` đã tạo sẵn), tự điền `CVAT_USER` + `CVAT_PASS` (hoặc chỉ `CVAT_TOKEN`).
-File này đã nằm trong `.gitignore` và `.dockerignore`, không bao giờ commit; mật khẩu nằm **dạng chữ thường** trong file, nên chỉ dùng trên máy của bạn
-(muốn mã hóa thì dùng `scripts/save_login.ps1`). Biến môi trường đặt sẵn trong terminal luôn thắng file. Các lệnh `cuboidqc.cvat.*`
-và `scripts/demo.ps1` tự đọc file này.
-```powershell
-python -m cuboidqc.cvat.setup --demo data/demo_data --recreate      # tạo project / task / job cuboid-qc-demo (chỉ đụng project này)
-docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build   # server QC có ego pose của demo + bộ luật nuScenes
-```
-Mở job in ra ở cuối lệnh đầu. Trở lại cấu hình thường: `docker compose up -d`.
-
 ### Luật QC (bật/tắt và chỉnh ngưỡng)
 Có hai **bộ luật đặt tên** trong `configs/presets/`: `n2_04c` (**mặc định**, đúng yêu cầu đề N2-04C: nuScenes, chỉ bật 4 kiểm tra của đề: ít điểm LiDAR,
 kích thước phi lý, chồng box, hướng ngược), `vinfast_test` ("Test data VinFast": chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
@@ -101,7 +95,7 @@ tự đặt tắt sẵn; dùng cho dữ liệu VinFast). Muốn bật thêm ki�
 hoặc khởi động bằng `--preset vinfast_test`. Server từng lưu bộ `nuscenes` / `guideline_plus` (đã bỏ) hoặc `guideline_v1` (tên cũ của `vinfast_test`) sẽ tự về `n2_04c`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.
 Trong panel của extension, nút **Luật đang áp dụng** hiện form: công tắc từng checker và các ngưỡng chỉnh được (có kiểm giá trị).
 Luật lưu ở server (`/state/rules.json` trong volume `qc_state`) nên mọi người dùng chung, và còn nguyên sau khi khởi động lại.
-Mỗi lần chạy QC ghi **mã luật** (ví dụ `0cb3fe87`, thêm `*` nếu đã chỉnh so với mặc định) vào kết quả và vào ghi chú cờ trong job,
+Mỗi lần chạy QC ghi **mã luật** (ví dụ `0cb3fe87`, thêm `*` nếu đã chỉnh so với mặc định) vào kết quả,
 để hai lần chạy khác luật không bị so sánh nhầm. Bảng guideline 4.3 (kích thước, phạm vi, sai số) **không** chỉnh trong form:
 sửa `configs/guideline.json` qua git rồi build lại image.
 
@@ -115,7 +109,7 @@ python -m cuboidqc.cvat.check_job --job 12 --out data\job12.csv      # báo cáo
 Chỉ gửi yêu cầu `GET`, không ghi gì vào CVAT. Thêm `--meta <meta.json>` nếu có ego pose để bật kiểm tra hướng ngược.
 
 ### 3.4 Dùng
-Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). Góc dưới trái có nút tròn **QC**.
+Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). Góc dưới phải có nút **QC** (kéo được).
 - **Chạy QC**: đọc job, nạp point cloud lần đầu (vài giây), hiện danh sách lỗi. Chỉ đọc, không ghi gì.
 - Lỗi được **nhóm theo frame**, mỗi lỗi có huy hiệu **#ID** (ID đối tượng ở danh sách bên phải của CVAT) và vị trí `x, y`.
   Bấm một lỗi: nhảy tới frame đó và **chọn đúng đối tượng** trong CVAT (không tải lại trang).
@@ -128,30 +122,43 @@ Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). G�
 |---|---|
 | Trang Tùy chọn → Kiểm tra kết nối | "Kết nối tốt. Server QC phiên bản …" |
 | Mở job CVAT | Có nút tròn **QC** (không có chữ "null") |
-| Chạy QC trên job demo | "1142 cuboid, 22 bị cờ" (hoặc 27 nếu chưa chạy `apply`), không có cảnh báo |
+| Chạy QC trên job demo (server chạy với `docker-compose.demo.yml`, luật mặc định) | 1142 cuboid, 14 bị cờ, không có cảnh báo |
 | Cửa sổ server | Có dòng `PUT /frames/…` và `POST /qc … 200` |
 
 ## 5. Demo đầy đủ trên CVAT với nuScenes
 
-Cần nuScenes Mini (tải từ trang nuScenes, giải nén, xem điều khoản phi thương mại của họ) và CVAT local.
+**Cách nhanh, không cần tải nuScenes:** repo có sẵn một cảnh đã cài lỗi, làm theo [demo/README.md](demo/README.md).
+Phần dưới dựng dữ liệu demo từ nuScenes (cảnh scene-0553).
 
+Cần hai thứ:
+- **CVAT chạy local** tại `http://localhost:8080`, cài theo hướng dẫn của [CVAT](https://github.com/cvat-ai/cvat) (đã thử bản 2.81.1),
+  và một tài khoản CVAT.
+- **nuScenes Mini**: tải từ trang nuScenes, giải nén, xem điều khoản phi thương mại của họ.
+
+**Bước 1. Dựng dữ liệu demo** (41 frame `.pcd`, nhãn, 9 lỗi chèn có sổ ghi):
 ```powershell
-# thống kê tham chiếu (đã có sẵn configs\profile.json; chỉ cần chạy lại nếu muốn tính lại)
-python -m cuboidqc.core.qcprofile --dataroot <nuScenes> --out configs\profile.json
-# dựng dữ liệu demo: 41 frame .pcd + nhãn + 9 lỗi chèn có sổ ghi
 python -m cuboidqc.cvat.demo --dataroot <nuScenes> --scene scene-0553
-# lưu đăng nhập CVAT (mã hóa bằng Windows DPAPI, một lần; bỏ qua thì script sẽ hỏi mỗi lần)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\save_login.ps1
-# tạo project / task / job demo trên CVAT
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Step setup -Recreate
-# chạy QC (chỉ đọc, 4 rule của đề): bấm QC trong job bằng extension, hoặc
-python -m cuboidqc.cvat.gate --job <số job> --meta data\demo_data\meta.json
 ```
-Các bước của `demo.ps1`: `setup`, `calib` (task hiệu chỉnh trục); gộp được: `-Step setup,calib`. Tool không ghi gì vào job.
-Log ở `data\logs\`. Thông tin đăng nhập chỉ qua biến môi trường hoặc ô nhập ẩn, **không ghi ra file** (trừ file mã hóa
-`.cvat_login.xml` nếu bạn chạy `save_login.ps1`; file này nằm trong `.gitignore`).
 
-`-Recreate` **xóa project `cuboid-qc-demo` rồi tạo lại**; project nào khác của bạn không bị đụng.
+**Bước 2. Cho script biết tài khoản CVAT.** Sao chép `.env.cvat.example` thành `.env.cvat`, tự điền `CVAT_USER` và `CVAT_PASS`
+(hoặc chỉ `CVAT_TOKEN`). File này nằm trong `.gitignore` và `.dockerignore`, không commit; mật khẩu nằm **dạng chữ thường**,
+nên chỉ dùng trên máy của bạn. Biến môi trường đặt sẵn trong terminal luôn thắng file.
+Nếu không muốn lưu chữ thường: chạy `scripts\save_login.ps1` (mã hóa bằng Windows DPAPI) rồi ở bước 3 dùng
+`scripts\demo.ps1 -Step setup -Recreate`.
+
+**Bước 3. Tạo project demo và chạy server có ego pose:**
+```powershell
+python -m cuboidqc.cvat.setup --demo data/demo_data --recreate
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+```
+`--recreate` **xóa project `cuboid-qc-demo` cùng mọi task bên trong rồi tạo lại**; project khác của bạn không bị đụng.
+Mở job in ra ở cuối lệnh đầu và bấm **QC**. Trở lại cấu hình thường: `docker compose up -d`.
+
+Muốn chạy QC không qua extension (chỉ đọc, ra báo cáo HTML):
+`python -m cuboidqc.cvat.gate --job <số job> --meta data\demo_data\meta.json`.
+
+Không bắt buộc: `python -m cuboidqc.core.qcprofile --dataroot <nuScenes> --out configs\profile.json` tính lại thống kê tham chiếu
+(repo đã có sẵn file này).
 
 ## 6. Xử lý sự cố
 
@@ -159,11 +166,11 @@ Log ở `data\logs\`. Thông tin đăng nhập chỉ qua biến môi trường h
 |---|---|
 | Không thấy nút **QC** | Chưa **Reload** extension / chưa **F5** trang; hoặc không ở trang job (`/tasks/N/jobs/M`). CVAT là ứng dụng một trang nên đợi khoảng một giây |
 | Nút hiện chữ `QCnull`, bảng có "nullnull" | Đang dùng bản extension cũ: **Reload** extension rồi **Ctrl+F5** |
-| "Không kết nối được server QC" | Chưa chạy `scripts\run_server.py`, hoặc sai cổng trong Tùy chọn |
+| "Không kết nối được server QC" | Server chưa chạy (`docker compose up -d`), hoặc sai cổng trong Tùy chọn |
 | "TOKEN SAI" | Token trong Tùy chọn khác nội dung `.qc_token` |
 | "Extension vừa được nạp lại…" | Sau khi Reload extension, trang đang mở phải tải lại (F5) |
 | Cảnh báo "Khong co ego pose…" | Dữ liệu thô không có ego pose: chạy server với `--meta` hoặc `--coords global`; không thì bỏ qua kiểm tra hướng |
-| Test báo thiếu `data\demo_data` | Test đó cần dữ liệu demo (mục 5); các test khác vẫn chạy |
+| Test Python báo `skipped=5` | Bình thường khi chưa tạo dữ liệu demo (mục 5) |
 
 ## 7. Gỡ cài đặt
 - Extension: **Remove** ở trang quản lý extension.

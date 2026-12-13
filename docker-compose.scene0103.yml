@@ -1,0 +1,7 @@
+# Server QC cho canh demo co san trong repo (demo/scene-0103): co ego pose de kiem tra huong nguoc.
+# Chay: docker compose -f docker-compose.yml -f docker-compose.scene0103.yml up -d --build
+services:
+  qc-server:
+    command: ["--no-auth", "--meta", "/demo/meta.json", "--preset", "n2_04c"]
+    volumes:
+      - ./demo/scene-0103:/demo:ro

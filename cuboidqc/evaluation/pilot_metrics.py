@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Phan tich so lieu PILOT THAT: so vong bi tra lai va IoU 3D truoc/sau khi dung tool.
 
-Dau vao: CSV (xem pilot_log_template.csv), moi dong = 1 task (1 lan annotator nop 1 task):
+Dau vao: CSV, moi dong = 1 task (1 lan annotator nop 1 task):
   task_id,group,annotator_id,rounds_returned,iou3d_mean,minutes
   - group: baseline | tool
   - rounds_returned: so lan reviewer tra lai truoc khi duoc nhan (0 = nhan ngay)

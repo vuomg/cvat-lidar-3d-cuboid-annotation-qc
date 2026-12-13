@@ -17,3 +17,14 @@ node_modules/
 docs/slides_*.pptx
 docs/LOI_NOI.md
 docs/KICH_BAN_VIDEO.md
+# tai lieu lam viec, giu tren may, khong dua len repo
+docs/GUIDELINE_COVERAGE.md
+docs/GUIDELINE_PILOT.md
+docs/HUONG_DAN_PILOT.md
+docs/HUONG_DAN_THANH_VIEN.md
+docs/REFERENCES.md
+docs/pilot_log_template.csv
+docs/kien_truc.png
+docs/kien_truc.drawio
+# id CVAT do cuboidqc.cvat.setup ghi canh du lieu demo
+demo/**/cvat_ids.json

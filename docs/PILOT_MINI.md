@@ -1,7 +1,7 @@
 # Pilot nhỏ: đo số vòng bị trả lại và IoU 3D
 
 Mục tiêu: có **số đo thật đầu tiên** cho đề N2-04C (làm tay so với làm có tool), với 4 người và 8 cảnh nuScenes.
-Bản đầy đủ: [`PILOT.md`](PILOT.md). Bộ công cụ: `python -m cuboidqc.evaluation.pilot_kit`.
+Bộ công cụ: `python -m cuboidqc.evaluation.pilot_kit`.
 
 ## Thiết kế
 - **Task = một cảnh nuScenes đã bị cấy lỗi** (`data/demo_scene-*`): quay ngược, sai kích thước, box trùng, box ma, **dịch box**.

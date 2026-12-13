@@ -1,0 +1,236 @@
+[
+ {
+  "name": "Car",
+  "color": "#1f77b4",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Truck",
+  "color": "#ff7f0e",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Trailer",
+  "color": "#8c564b",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Bus",
+  "color": "#9467bd",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Construction_vehicle",
+  "color": "#bcbd22",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Pedestrian",
+  "color": "#d62728",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Two_wheels",
+  "color": "#17becf",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "Barrier",
+  "color": "#7f7f7f",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "qc_issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "qc_note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ },
+ {
+  "name": "QC_SUGGESTION",
+  "color": "#00e000",
+  "type": "cuboid",
+  "attributes": [
+   {
+    "name": "issue",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "target",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   },
+   {
+    "name": "note",
+    "input_type": "text",
+    "mutable": true,
+    "values": [
+     ""
+    ],
+    "default_value": ""
+   }
+  ]
+ }
+]

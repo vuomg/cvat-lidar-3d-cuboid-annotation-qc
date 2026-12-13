@@ -8,16 +8,16 @@ Trang CVAT (extension)  ──nhãn + point cloud──►  server QC (máy bạ
 ```
 
 - **Extension** đọc nhãn và point cloud của job bằng **phiên đăng nhập sẵn có trong trình duyệt** (không cần mật khẩu hay
-  token CVAT), và gửi sang server local. Không ghi gì ngược vào CVAT.
+  token CVAT), và gửi sang server local. Chỉ ghi vào CVAT khi bạn bấm **Thêm box vào CVAT**.
 - **Server** (`cuboidqc/server/app.py`, chạy bằng `scripts/run_server.py`) chỉ tính toán. Không có thông tin đăng nhập CVAT.
 
 ## Cài đặt
 1. Chạy server (trong thư mục dự án):
    ```powershell
-   python scripts
-un_server.py --meta data\demo_data\meta.json
+   docker compose up -d --build
    ```
-   Bản Docker mặc định chạy **không token** (`--no-auth`); chạy `scripts/run_server.py` không kèm `--no-auth` thì server in ra **token**. `--meta` là tùy chọn (ego pose để kiểm tra hướng ngược; xem "Giới hạn").
+   Bản Docker mặc định chạy **không token** (`--no-auth`) và **không có ego pose**, nên bỏ qua kiểm tra hướng ngược (xem "Giới hạn").
+   Cách chạy có ego pose hoặc không qua Docker: [SETUP.md](../SETUP.md) mục 3.1.
 2. Mở `chrome://extensions` (hoặc `edge://extensions`), bật **Developer mode**, bấm **Load unpacked**, chọn thư mục `extension`.
 3. Mở **Tùy chọn** của extension, (chỉ khi server yêu cầu token thì dán token), bấm **Kiểm tra kết nối**.
 4. Mở một job CVAT 3D: góc dưới phải có nút **QC** (kéo được). Khi panel đóng, số đỏ trên nút là số lỗi còn phải sửa.
@@ -52,7 +52,7 @@ Extension **không** sửa box và không sửa cấu hình label của project:
 
 ## Bảo mật
 - Server chỉ lắng nghe `127.0.0.1`. Có token (`X-QC-Token`) hoặc chế độ máy cá nhân `--no-auth` (header riêng của extension + kiểm `Host` + từ chối `Origin` của trang web; không chặn được chương trình khác trên cùng máy). Không bật CORS nên trang web khác không đọc được phản hồi.
-- Service worker chỉ cho phép gọi `/health`, `/frames`, `/qc` của server QC; content script không gọi được URL tùy ý.
+- Service worker chỉ cho phép gọi `/health`, `/rules`, `/frames`, `/qc`, `/propose`, `/view` của server QC; content script không gọi được URL tùy ý.
 - Extension không lưu hay gửi mật khẩu/token CVAT. Token của server QC lưu trong `chrome.storage.local`.
 - `--allow-origin` của server chỉ dành cho thử nghiệm; extension không cần.
 
