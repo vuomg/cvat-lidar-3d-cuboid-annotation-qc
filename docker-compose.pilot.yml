@@ -1,7 +1,9 @@
-# Server QC cho pilot / demo: ego pose gop cua cac canh (ten frame co tien to canh), 4 rule cua de.
+# Server QC cho pilot / demo: ego pose gop cua cac canh (ten frame co tien to canh), 4 rule cua de + tim box thieu.
 # Can data/pilot/meta.json (do `pilot_kit setup` tao). Chay: docker compose -f docker-compose.yml -f docker-compose.pilot.yml up -d --build
+# Tim box thieu (MISSING_BOX) can ket qua detector trong data/detections (scripts/run_detectors.ps1); thu muc rong thi bo qua.
 services:
   qc-server:
-    command: ["--no-auth", "--meta", "/pilot/meta.json", "--preset", "n2_04c"]
+    command: ["--no-auth", "--meta", "/pilot/meta.json", "--preset", "n2_04c", "--detections", "/detections"]
     volumes:
       - ./data/pilot:/pilot:ro
+      - ./data/detections:/detections:ro

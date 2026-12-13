@@ -135,7 +135,7 @@ class TestIntegration(Restore):
     LABELS = [{"id": 1, "name": "Car", "attributes": [{"id": 11, "name": "qc_issue"}, {"id": 12, "name": "qc_note"}]},
               {"id": 2, "name": "QC_SUGGESTION", "attributes": [{"id": 21, "name": "issue"}, {"id": 22, "name": "target"}, {"id": 23, "name": "note"}]}]
 
-    def _run(self, bottom_z, preset="guideline_v1", frame=None, disabled_extra=(), values=None):
+    def _run(self, bottom_z, preset="vinfast_test", frame=None, disabled_extra=(), values=None):
         svc = qs.QcService(None, preset=preset)
         if frame or disabled_extra or values:
             svc.ruleset.set(values or {}, sorted(set(svc.ruleset.default_disabled) | set(disabled_extra)), save=False, frame=frame)
@@ -178,10 +178,10 @@ class TestIntegration(Restore):
         self.assertNotIn("BOX_GROUND", self.issues(res))
         self.assertTrue(any("bỏ qua" in w and "Độ cao mặt đất" in w for w in res["warnings"]))   # khong im lang
 
-    def test_can_be_switched_off_and_nuscenes_preset_has_it_off(self):
+    def test_can_be_switched_off_and_topic_preset_has_it_off(self):
         self.assertNotIn("BOX_GROUND", self.issues(self._run(GZ + 1.2, disabled_extra=["BOX_GROUND"])))
-        self.assertIn("BOX_GROUND", qs.QcService(None, preset="nuscenes").ruleset.default_disabled)
-        self.assertNotIn("BOX_GROUND", qs.QcService(None, preset="guideline_v1").ruleset.default_disabled)
+        self.assertIn("BOX_GROUND", qs.QcService(None, preset="n2_04c").ruleset.default_disabled)
+        self.assertNotIn("BOX_GROUND", qs.QcService(None, preset="vinfast_test").ruleset.default_disabled)
 
     def test_threshold_is_editable_and_validated(self):
         with self.assertRaises(ValueError):

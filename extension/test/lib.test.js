@@ -393,3 +393,112 @@ test('nextStep: con loi chua sua / chua bao nham thi chua nop duoc; canh bao kho
   assert.deepEqual(L.nextStep(items, { 'a|OVERLAP': 'fp', 'a|BAD_SIZE': 'fp', 'b|BAD_SIZE': 'fp' }), { step: 2, todo: 0, warnings: 1 });
   assert.deepEqual(L.nextStep([], {}), { step: 2, todo: 0, warnings: 0 });
 });
+
+test('thieu box (MISSING_BOX): giu khi dong bo, gom theo vat, viec can lam, khong tinh vao ti le box co co', () => {
+  const miss = (frame, group) => ({ token: `m${group}:${frame}`, kind: 'missing', track_id: null, shape_id: null, group, frame,
+    label: 'Car', severity: 'ERROR', issues: ['MISSING_BOX'],
+    notes: ['MISSING_BOX: 2/3 model thấy Car ở (20,0; 5,0), cách xe 20,6 m, tin cậy tb 0,71; chưa có box nào trong 2,0 m'] });
+  const items = [miss(0, 1), miss(1, 1), miss(4, 2),
+    { token: 't5:0', kind: 'track', track_id: 5, frame: 0, label: 'Car', severity: 'WARNING', issues: ['BAD_SIZE'], notes: [] }];
+  const { kept, removed } = L.pruneItems(items, { tracks: [], shapes: [] });
+  assert.deepEqual(kept.map((it) => it.token), ['m1:0', 'm1:1', 'm2:4']);      // khong co doi tuong CVAT nhung khong bi bo
+  assert.deepEqual(removed.map((it) => it.token), ['t5:0']);
+  const groups = L.groupByObject(items.slice(0, 3), { track: {}, shape: {} });
+  assert.deepEqual(groups.map((g) => g.items.length), [2, 1]);
+  assert.equal(L.actionOf(items[0].notes[0], null), 'Thêm box Car ở (20,0; 5,0) • 2/3 model thấy');
+  const ov = L.overview({ items, summary: { cuboids: 100 } }, {}, []);
+  assert.equal(ov.rate, 0.01);                                                 // 1 box co co / 100; muc thieu box khong phai box
+  assert.equal(ov.missing, 3);
+  assert.equal(ov.todo, 3);
+  assert.equal(L.objectUrl('http://h', 1, 2, items[0]), 'http://h/tasks/1/jobs/2?frame=0');
+});
+
+test('khung nhin thieu box: duong dan /view, toa do ve (x truoc = len, y trai = trai), goc box', () => {
+  const it = { kind: 'missing', job: 'http://localhost:8080#85', frame: 7, box: [20.04, -5.5, 0.8, 4.5, 1.9, 1.6, 0.3] };
+  assert.equal(L.viewPath(it, 12), '/view?job=http%3A%2F%2Flocalhost%3A8080%2385&frame=7&x=20.04&y=-5.5&r=12');
+  const m = L.bevMap(20, -5, 12, 240);                       // 240 px cho 24 m: 10 px / m
+  assert.equal(m.scale, 10);
+  assert.deepEqual(m.px(20, -5), [120, 120]);                // tam khung
+  assert.deepEqual(m.px(21, -5), [120, 110]);                // 1 m ve phia truoc xe: len tren
+  assert.deepEqual(m.px(20, -4), [110, 120]);                // 1 m sang trai xe: sang trai
+  const c = L.boxCorners(0, 0, 4, 2, 0);                     // dai doc truc x
+  assert.deepEqual(c, [[2, 1], [2, -1], [-2, -1], [-2, 1]]);  // truoc-trai, truoc-phai, sau-phai, sau-trai
+  const r = L.boxCorners(10, 0, 4, 2, Math.PI / 2).map((p) => p.map((v) => Math.round(v * 1e9) / 1e9));
+  assert.deepEqual(r, [[9, 2], [11, 2], [11, -2], [9, -2]]);  // quay 90 do: mui xe huong +y
+});
+
+test('service worker chi chuyen cac duong dan cua server QC (co /view cho khung nhin thieu box)', () => {
+  for (const p of ['/health', '/rules', '/frames?job=a', '/frames/3?job=a', '/qc',
+    '/view?job=http%3A%2F%2Flocalhost%3A8080%7Cjob85&frame=3&x=15.87&y=17.29&r=12']) assert.ok(L.allowedPath(p), p);
+  for (const p of ['', '/', '/admin', '/viewx', '/view/1', '//evil.com/view', 'http://evil.com/qc', '/frames/x', '/../qc']) {
+    assert.ok(!L.allowedPath(p), p);
+  }
+});
+
+test('them box vao CVAT: nhom, CSRF, de xuat (nap frame thieu roi hoi lai), ghi track bang PATCH create', async () => {
+  const miss = (frame, group) => ({ token: `m${group}:${frame}`, kind: 'missing', group, frame, label: 'Car', box: [20, 5, 0.8, 4.5, 1.9, 1.6, 0], job: 'K' });
+  const items = [miss(3, 1), miss(1, 1), miss(2, 2), { token: 't1:0', kind: 'track', frame: 0, group: 1 }];
+  assert.deepEqual(L.missingGroup(items, items[0]).map((it) => it.frame), [1, 3]);       // cung nhom, theo frame
+  assert.equal(L.csrfToken('a=1; csrftoken=abc%3D; x=2'), 'abc=');
+  assert.equal(L.csrfToken('a=1'), '');
+  assert.ok(L.allowedPath('/propose'));
+
+  const calls = [];
+  let asked = 0;
+  const cvat = {
+    async getJson(path) {
+      calls.push(['get', path]);
+      if (path.includes('/data/meta')) return { frames: [{ name: '0.pcd' }, { name: '1.pcd' }, { name: '2.pcd' }, { name: '3.pcd' }], size: 4 };
+      if (path.includes('/annotations')) return { shapes: [], tracks: [] };
+      if (path.includes('/api/labels')) return { results: [{ id: 1, name: 'Car', attributes: [] }] };
+      throw new Error(path);
+    },
+    async getBytes(path) { calls.push(['bytes', path]); return new Uint8Array([1]); },
+    async patchJson(path, body) { calls.push(['patch', path, body]); return { tracks: [{ id: 99 }] }; },
+  };
+  const server = {
+    async call(method, path, o) {
+      calls.push([method, path.split('?')[0]]);
+      if (method === 'PUT') return { status: 200, json: { ok: true } };
+      asked++;
+      if (asked === 1) return { status: 200, json: { missing_frames: [1] } };
+      return { status: 200, json: { ok: true, track: { label_id: 1, shapes: [] }, issues: [], body: o.json } };
+    },
+  };
+  const out = await L.proposeTrack({ cvat, server }, { jobId: 5, items: L.missingGroup(items, items[0]) });
+  assert.equal(out.ok, true);
+  assert.deepEqual(calls.filter((c) => c[0] === 'PUT').map((c) => c[1]), ['/frames/1']);   // nap frame server con thieu
+  assert.equal(asked, 2);
+  assert.equal(out.body.job, 'K');
+  assert.deepEqual(out.body.items, [{ frame: 1, box: [20, 5, 0.8, 4.5, 1.9, 1.6, 0], label: 'Car' }, { frame: 3, box: [20, 5, 0.8, 4.5, 1.9, 1.6, 0], label: 'Car' }]);
+  assert.deepEqual(out.body.frame_names, ['0.pcd', '1.pcd', '2.pcd', '3.pcd']);
+  await L.writeTrack(cvat, 5, out.track);
+  const p = calls.find((c) => c[0] === 'patch');
+  assert.equal(p[1], '/api/jobs/5/annotations?action=create');
+  assert.deepEqual(p[2], { tags: [], shapes: [], tracks: [{ label_id: 1, shapes: [] }] });
+});
+
+test('them box: server van thieu frame sau khi nap -> bao loi, chi hoi lai mot lan', async () => {
+  let asked = 0;
+  const cvat = {
+    async getJson(path) {
+      if (path.includes('/data/meta')) return { frames: [{ name: '0.pcd' }, { name: '1.pcd' }], size: 2 };
+      if (path.includes('/annotations')) return { shapes: [], tracks: [] };
+      return { results: [{ id: 1, name: 'Car' }] };
+    },
+    async getBytes() { return new Uint8Array([1]); },
+  };
+  const server = { async call(method) {
+    if (method === 'PUT') return { status: 200, json: { ok: true } };
+    asked++;
+    return { status: 200, json: { missing_frames: [1] } };
+  } };
+  const items = [{ kind: 'missing', group: 1, frame: 1, label: 'Car', box: [1, 2, 0, 4, 2, 1.5, 0], job: 'K' }];
+  await assert.rejects(L.proposeTrack({ cvat, server }, { jobId: 1, items }), /vẫn thiếu point cloud của frame: 1/);
+  assert.equal(asked, 2);
+});
+
+test('nhan thu nghiem: chi kiem tra thieu box (bo phieu model)', () => {
+  assert.ok(L.isExperimental('MISSING_BOX'));
+  for (const i of ['LOW_LIDAR_PTS', 'BAD_SIZE', 'OVERLAP', 'HEADING_REVERSED', 'X']) assert.ok(!L.isExperimental(i), i);
+});

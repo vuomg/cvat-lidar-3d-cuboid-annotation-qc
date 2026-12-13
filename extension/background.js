@@ -3,11 +3,9 @@
 importScripts('lib.js');
 
 const DEFAULTS = { serverUrl: 'http://127.0.0.1:1836', token: '' };
-// Chi cho phep goi cac duong dan cua server QC, khong cho content script goi URL tuy y.
-const ALLOWED_PATH = /^\/(health|rules|frames(\/\d+)?|qc)(\?.*)?$/;
 
 async function callServer(msg) {
-  if (!ALLOWED_PATH.test(msg.path || '')) return { networkError: 'Đường dẫn không hợp lệ: ' + msg.path };
+  if (!QcLib.allowedPath(msg.path)) return { networkError: 'Đường dẫn không hợp lệ: ' + msg.path };
   const cfg = await chrome.storage.local.get(DEFAULTS);
   const url = cfg.serverUrl.replace(/\/+$/, '') + msg.path;
   const headers = { 'X-QC-Client': 'cuboid-qc-extension' };       // server che do --no-auth chi nhan header nay

@@ -1,6 +1,6 @@
 {
- "id": "guideline_v1",
- "name": "Guideline V1 (đúng guideline)",
+ "id": "vinfast_test",
+ "name": "Test data VinFast",
  "desc": "Chỉ bật các luật guideline nêu rõ và tool kiểm được: bảng kích thước 4.3, khóa kích thước ±5% theo keyframe chuẩn, phạm vi 50/40/30 m, che quá 6 keyframe, hướng không ngược 180°. Các luật có ngưỡng do tool tự đặt đang tắt (bật lại được trong form). Dùng cho dữ liệu VinFast của nhóm.",
  "profile": "profile.json",
  "config": "config.json",
@@ -9,7 +9,7 @@
   "BOX_OFFSET",
   "OVERLAP",
   "YAW_JUMP",
-  "IMPLAUSIBLE_MOTION"
+  "MISSING_BOX"
  ],
  "frame": {
   "name": "VF LiDAR",

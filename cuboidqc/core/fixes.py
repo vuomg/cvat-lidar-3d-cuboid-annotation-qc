@@ -193,9 +193,6 @@ def build_suggestions(ctx, lid=None, medians=None):
     for a, _cat, _sev, jump in ctx.get("yaw_jumps", []):
         out[(a["token"], "YAW_JUMP")] = {"kind": "review", "box": None,
                                          "text": "Yaw nhảy %.0f° so với keyframe trước: kiểm tra heading và thêm keyframe vẽ tay" % jump}
-    for a, _cat, _sev, v, _lim in ctx.get("speed_jumps", []):
-        out[(a["token"], "IMPLAUSIBLE_MOTION")] = {"kind": "review", "box": None,
-                                                    "text": "Vị trí nhảy %.1f m/s: kiểm tra có nhầm vật / nhầm track_id không, thêm keyframe" % v}
     for a, _cat, _sev, n_frames in ctx.get("occlusion_runs", []):
         out[(a["token"], "LONG_OCCLUSION")] = {"kind": "review", "box": None,
                                                "text": "Bi che %d frame: ket thuc track cu va tao track moi (guideline 4.2)" % n_frames}

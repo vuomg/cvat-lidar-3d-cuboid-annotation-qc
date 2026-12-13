@@ -16,6 +16,7 @@ API (tat ca tru /health can header X-QC-Token; /rules: luat dang ap dung, chi do
 import argparse
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -29,6 +30,7 @@ from cuboidqc.cvat import adapter as ca
 from cuboidqc.cvat import runner as cq
 from cuboidqc import paths
 from cuboidqc.core import guideline, pcdio as pcdio
+from cuboidqc.core import missing as missing
 from cuboidqc.core import qc as qcrules
 from cuboidqc.core import rules as rulemod
 
@@ -70,7 +72,8 @@ class FrameCache:
 
 
 class QcService:
-    def __init__(self, profile, meta=None, coords="ego", frame_dt=0.5, cache_bytes=1 << 30, rules_file=None, preset=None):
+    def __init__(self, profile, meta=None, coords="ego", frame_dt=0.5, cache_bytes=1 << 30, rules_file=None, preset=None,
+                 detections=None):
         self.profile = profile if isinstance(profile, dict) else (_load_json(profile) if profile else {})
         self.profile_name = self.config_name = ""          # chi de hien thi (main dat)
         self.presets = rulemod.load_presets()
@@ -91,6 +94,8 @@ class QcService:
         self.coords = coords
         self.frame_dt = frame_dt
         self.cache = FrameCache(cache_bytes)
+        # ket qua detector (cuboidqc.evaluation.run_detector) de tim box THIEU; noi voi frame cua job qua sample_token
+        self.det_index, self.det_models = missing.load_dir(detections) if detections else ({}, [])
 
     def _apply_preset(self, pid):
         """Nap profile + config cua bo luat `pid` (config day du, ghi de moi tham so)."""
@@ -99,8 +104,9 @@ class QcService:
         p = self.presets[pid]
         if p.get("config"):
             qcrules.apply_config(str(paths.CONFIGS / p["config"]))
+        rulemod.reset_module_defaults()                     # tham so ngoai qc (tim box thieu) khong co trong file config
         for key, value in rulemod.validate(p.get("values") or {}, [])[0].items():      # nguong rieng cua bo luat, tren config dung chung
-            setattr(qcrules, key, value)
+            rulemod.set_value(key, value)
         self.profile = _load_json(str(paths.CONFIGS / p["profile"]))
         self.profile_name, self.config_name, self.preset_id = p["profile"], p.get("config", ""), pid
         self.preset_disabled = [c for c in p.get("disabled", []) if c in rulemod.CHECKS]
@@ -187,11 +193,19 @@ class QcService:
             if fx:
                 item["fix"] = {"kind": fx["kind"], "text": fx["text"], "has_box": bool(fx.get("box"))}
             items.append(item)
+        warnings = []
+        n_missing = 0
+        if self.det_models and "MISSING_BOX" not in qcrules.DISABLED_CHECKS:
+            got = self._missing_items(job, annotations, id2label, names, frames)
+            if got is None:
+                warnings.append("Không có kết quả detector cho các frame của job này: bỏ qua kiểm tra thiếu box")
+            else:
+                items += got
+                n_missing = len(got)
         items.sort(key=lambda it: (cq.SEV_ORDER[it["severity"]], it["frame"], it["token"]))
 
-        warnings = []
         if result["job"]["anns_global"] is None:
-            warnings.append("Không có ego pose cho các frame (--meta / --coords global): bỏ qua HEADING_REVERSED và IMPLAUSIBLE_MOTION")
+            warnings.append("Không có ego pose cho các frame (--meta / --coords global): bỏ qua HEADING_REVERSED")
         no_pts = [i for i in needed if self.cache.get(job, i) is None]
         if no_pts:
             warnings.append("Thiếu point cloud của %d frame: bỏ qua BOX_OFFSET / LOW_LIDAR_PTS ở đó" % len(no_pts))
@@ -207,12 +221,82 @@ class QcService:
                 warnings.append("Mặt đất ước lượng từ điểm LiDAR ở z≈%.2f m, khác thiết lập %.2f m (hệ tọa độ): đang dùng giá trị ước lượng. "
                                 "Nếu dữ liệu luôn như vậy, sửa \"Độ cao mặt đất\" trong Hệ tọa độ." % (zmed, qcrules.GROUND_Z))
         return {
-            "summary": {"cuboids": len(result["job"]["anns"]), "flagged": len(items),
+            "summary": {"cuboids": len(result["job"]["anns"]), "flagged": len(items), "missing": n_missing,
                         "by_issue": dict(Counter(i for it in items for i in it["issues"])),
                         "by_severity": dict(Counter(it["severity"] for it in items))},
             "items": items, "warnings": warnings,
             "missing_frames": [],
         }
+
+
+    def _missing_items(self, job, annotations, id2label, names, frames):
+        """Muc MISSING_BOX (kind 'missing': chua co doi tuong CVAT). None neu khong frame nao cua job co ket qua detector."""
+        tokens = [(self.meta.get(n) or {}).get("sample_token") for n in names]
+        dets = missing.dets_for_job(self.det_index, self.det_models, tokens)
+        if not any(dets[m] for m in self.det_models):
+            return None
+        boxes = missing.annotated_boxes(annotations.get("tracks", []), annotations.get("shapes", []), n_frames=len(names),
+                                        convention=self.convention(), label_of=id2label.get)
+        rows = missing.find_missing(dets, boxes=boxes, clouds=lambda i: self.cache.get(job, i), frames=frames)
+        out = []
+        for r in rows:
+            x, y, z, l, w, h, yaw = r["box"]
+            out.append({"token": "m%d:%d" % (r["group"], r["frame"]), "kind": "missing", "track_id": None, "shape_id": None,
+                        "group": r["group"], "frame": r["frame"], "label": r["label"], "severity": r["severity"],
+                        "issues": ["MISSING_BOX"], "notes": ["MISSING_BOX: " + r["detail"]],
+                        "fix": {"kind": "add_box", "has_box": False,
+                                "text": "Thêm box %s ở (%.1f; %.1f; %.1f), dài %.1f × rộng %.1f × cao %.1f m, hướng %d°"
+                                        % (r["label"], x, y, z, l, w, h, round(math.degrees(yaw)))},
+                        "box": [round(v, 2) for v in r["box"]], "votes": r["votes"], "models": r["models"],
+                        "pos": [round(x, 1), round(y, 1), round(z, 1)], "dist": round(math.hypot(x, y), 1),
+                        "job": job, "near": missing.near_boxes(boxes.get(r["frame"], []), x, y)})   # cho khung nhin cua panel
+        return out
+
+    def propose(self, req):
+        """Track de xuat cho mot nhom thieu box + QC cua chinh track do khi gop vao nhan hien tai (chua ghi gi vao CVAT).
+        req: {job, annotations, labels, frame_names, items: [{frame, box, label}]}. Tra {ok, track, issues} (ok = khong co
+        muc ERROR o track moi) hoac {missing_frames} neu server chua co point cloud cua frame can xet."""
+        items = req["items"]
+        if not items:
+            raise ValueError("Không có mục thiếu box nào để thêm")
+        names = {it["label"] for it in items}
+        ids = {l["name"]: l["id"] for l in req["labels"]}
+        if len(names) != 1 or next(iter(names)) not in ids:
+            raise ValueError("Label của box đề xuất không có trong job: %s" % ", ".join(sorted(names)))
+        label = next(iter(names))
+        track = missing.build_track(items, ids[label], len(req.get("frame_names") or []), self.convention())
+        ann = req["annotations"]
+        tid = max([t.get("id") or 0 for t in ann.get("tracks", [])] + [0]) + 1
+        merged = dict(ann, tracks=list(ann.get("tracks", [])) + [dict(track, id=tid)])
+        with self.ruleset.lock:
+            # chot an toan: 4 kiem tra cua de luon xet o box sap ghi, ke ca khi dang tat trong the Luat (nguong van theo the Luat)
+            user_off = set(qcrules.DISABLED_CHECKS)
+            forced = sorted(user_off & set(PROPOSE_CHECKS))
+            qcrules.DISABLED_CHECKS = user_off - set(PROPOSE_CHECKS)
+            try:
+                res = self.run(dict(req, annotations=merged))
+            finally:
+                qcrules.DISABLED_CHECKS = user_off
+        if res.get("missing_frames"):
+            return {"missing_frames": res["missing_frames"]}
+        mine = [{"frame": it["frame"], "severity": it["severity"], "issues": it["issues"], "notes": it["notes"]}
+                for it in res["items"] if it.get("kind") == "track" and it.get("track_id") == tid]
+        return {"ok": not any(i["severity"] == "ERROR" for i in mine), "track": track, "label": label, "issues": mine,
+                "forced": forced}
+
+    def view(self, job, frame, x, y, r):
+        """Diem LiDAR quanh (x, y) o `frame` cua `job` (point cloud da nap khi Chay QC) cho khung nhin cua panel.
+        None neu server khong con point cloud cua frame do."""
+        cloud = self.cache.get(job, frame)
+        if cloud is None:
+            return None
+        pts, n = missing.view_points(cloud, x, y, r)
+        return {"frame": frame, "x": x, "y": y, "r": r, "n": n,
+                "points": [round(float(v), 2) for v in pts.reshape(-1)]}
+
+
+# kiem tra luon chay o box sap them vao CVAT (nut "Them box"), du the Luat dang tat: 4 kiem tra cua de N2-04C
+PROPOSE_CHECKS = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED")
 
 
 def describe_rules(service, profile_name="", config_name=""):
@@ -238,8 +322,6 @@ def describe_rules(service, profile_name="", config_name=""):
          {"TRACK_SIZE_TOL": q.TRACK_SIZE_TOL, "TRACK_SIZE_ERR": q.TRACK_SIZE_ERR}),
         ("YAW_JUMP", "Hướng nhảy đột ngột", True, "≥ %d° giữa hai keyframe: cảnh báo; ≥ %d°: lỗi" % (q.YAW_JUMP_DEG, q.YAW_JUMP_ERR_DEG),
          {"YAW_JUMP_DEG": q.YAW_JUMP_DEG, "YAW_JUMP_ERR_DEG": q.YAW_JUMP_ERR_DEG}),
-        ("IMPLAUSIBLE_MOTION", "Chuyển động vô lý", has_pose, "Vận tốc suy ra vượt giới hạn của class",
-         {"SPEED_LIMIT": q.SPEED_LIMIT}),
         ("LONG_OCCLUSION", "Che quá lâu", True, "Che liên tiếp > %d keyframe mà vẫn giữ cùng ID" % q.MAX_OCCLUDED_FRAMES,
          {"MAX_OCCLUDED_FRAMES": q.MAX_OCCLUDED_FRAMES}),
         ("BOX_GROUND", "Đáy box không chạm đất", True,
@@ -247,6 +329,13 @@ def describe_rules(service, profile_name="", config_name=""):
          {"GROUND_AUTO": q.GROUND_AUTO, "GROUND_TOL_M": q.GROUND_TOL_M, "GROUND_ERR_M": q.GROUND_ERR_M, "GROUND_Z": q.GROUND_Z}),
         ("OUT_OF_SCOPE", "Ngoài phạm vi gán nhãn", True, "Box xa hơn phạm vi của class (+%g m)" % q.SCOPE_MARGIN_M,
          {"SCOPE_M": guideline.SCOPE_M, "SCOPE_MARGIN_M": q.SCOPE_MARGIN_M}),
+        ("MISSING_BOX", rulemod.CHECKS["MISSING_BOX"], bool(service.det_models),
+         "%s (%s) cùng thấy một vật có ≥%d điểm mà chưa có box trong %g m (người, xe 2 bánh, rào: %g m); chỉ cảnh báo"
+         % ("Mọi model" if missing.MIN_VOTES >= max(len(service.det_models), 1) else "≥%d model" % missing.MIN_VOTES,
+            ", ".join(service.det_models) or "chưa nạp kết quả detector", missing.MIN_PTS,
+            missing.COVER_DIST["large"], missing.COVER_DIST["small"]),
+         {"MIN_VOTES": missing.MIN_VOTES, "SCORE_MIN": {m: missing.threshold(None, m) for m in service.det_models}, "MIN_PTS": missing.MIN_PTS,
+          "MODELS": service.det_models}),
     ]
     return {
         "profile": profile_name, "config": config_name, "size_source": src, "rider_inside_box": q.RIDER_INSIDE_BOX,
@@ -260,6 +349,7 @@ def describe_rules(service, profile_name="", config_name=""):
         "guideline_file": "configs/guideline.json", "guideline_hash": guideline.GUIDELINE_HASH,
         "scope_m": guideline.SCOPE_M, "size_tol": guideline.SIZE_TOL,
         "checks": [{"id": i, "name": n, "enabled": e, "rule": r, "params": pr, "source": rulemod.CHECK_SOURCE[i],
+                    "experimental": i in rulemod.EXPERIMENTAL,
                     "source_label": rulemod.SOURCE_LABEL[rulemod.CHECK_SOURCE[i]]} for i, n, e, r, pr in checks],
         "default_disabled": sorted(service.ruleset.default_disabled),
         "size_ranges": {c: v.get("dims") for c, v in sorted(service.profile.get("size_ranges", {}).items())},
@@ -337,6 +427,25 @@ def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
             except Exception as e:                                   # noqa: BLE001 - tra loi thay vi dong ket noi
                 return self._send(500, {"error": "%s: %s" % (type(e).__name__, e)})
 
+        def _view(self, q):
+            """GET /view?job=&frame=&x=&y=&r= : diem LiDAR quanh mot vi tri (khung nhin box thieu). Chi doc."""
+            def num(k, default=None):
+                v = q.get(k, [default])[0]
+                if v is None:
+                    raise ValueError("thiếu tham số %s" % k)
+                v = float(v)
+                if not math.isfinite(v):
+                    raise ValueError("%s không hợp lệ" % k)
+                return v
+            frame = int(q.get("frame", [""])[0])
+            r = num("r", missing.VIEW_R)
+            if frame < 0 or not 1.0 <= r <= 40.0:
+                raise ValueError("frame phải ≥ 0 và r trong [1, 40] m")
+            out = service.view(q.get("job", [""])[0], frame, num("x"), num("y"), r)
+            if out is None:
+                return self._send(404, {"error": "Server không còn point cloud của frame %d (khởi động lại hoặc job khác): bấm Chạy QC lại" % frame})
+            return self._send(200, out)
+
         # ---- route
         def do_OPTIONS(self):
             self.send_response(204)
@@ -353,6 +462,8 @@ def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
             if url.path == "/frames":
                 job = parse_qs(url.query).get("job", [""])[0]
                 return self._guard(lambda: self._send(200, {"have": service.cache.status(job)}))
+            if url.path == "/view":
+                return self._guard(lambda: self._view(parse_qs(url.query)))
             self._send(404, {"error": "Không có đường dẫn %s" % url.path})
 
         def do_PUT(self):
@@ -391,12 +502,13 @@ def make_handler(service, token, allow_origins, quiet=False, no_auth=False):
             raw = self._read_body()
             if raw is None:
                 return self._send(413, {"error": "Body qua lon (toi da %d byte)" % MAX_BODY})
-            if urlparse(self.path).path != "/qc":
+            path = urlparse(self.path).path
+            if path not in ("/qc", "/propose"):
                 return self._send(404, {"error": "Không có đường dẫn %s" % self.path})
 
             def qc():
                 req = json.loads(raw.decode("utf-8"))
-                self._send(200, service.run(req))
+                self._send(200, service.run(req) if path == "/qc" else service.propose(req))
             self._guard(qc)
 
     return Handler
@@ -426,6 +538,7 @@ def main():
     ap.add_argument("--allow-origin", action="append", default=[],
                     help="CHI de thu nghiem: cho phep trang tu origin nay goi truc tiep (CORS). Extension khong can.")
     ap.add_argument("--cache-mb", type=int, default=1024)
+    ap.add_argument("--detections", help="thu muc ket qua detector (data/detections) de tim box thieu (MISSING_BOX), tuy chon")
     args = ap.parse_args()
 
     if args.config:
@@ -435,7 +548,8 @@ def main():
     token = None if args.no_auth else (args.token or os.environ.get("QC_TOKEN") or load_or_create_token(args.token_file))
     meta = _load_json(args.meta) if args.meta else None
     rules_file = args.rules_file or os.path.join(os.path.dirname(os.path.abspath(args.token_file)), "rules.json")
-    service = QcService(profile_path, meta, args.coords, args.frame_dt, args.cache_mb << 20, rules_file, preset=preset)
+    service = QcService(profile_path, meta, args.coords, args.frame_dt, args.cache_mb << 20, rules_file, preset=preset,
+                        detections=args.detections)
     if profile_path:
         service.profile_name = os.path.basename(profile_path)
         service.config_name = os.path.basename(args.config) if args.config else "(mac dinh: guideline)"

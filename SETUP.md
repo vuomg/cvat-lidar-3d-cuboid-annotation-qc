@@ -79,7 +79,7 @@ Tùy chọn hữu ích (mọi tham số xem `python scripts\run_server.py --help
 Khi sửa mã extension: bấm **Reload** ở thẻ extension rồi **F5** trang CVAT.
 
 ### 3.3 Chuẩn bị project CVAT
-Không cần: extension chỉ đọc (không ghi cờ hay box vào job), nên project không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
+Không cần: extension không ghi cờ vào job (chỉ thêm track mới khi bấm **Thêm box vào CVAT**, dùng label có sẵn), nên project không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
 Extension không sửa cấu hình project.
 Muốn có project mẫu đã đủ, làm mục 5.
 
@@ -95,11 +95,10 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build
 Mở job in ra ở cuối lệnh đầu. Trở lại cấu hình thường: `docker compose up -d`.
 
 ### Luật QC (bật/tắt và chỉnh ngưỡng)
-Có bốn **bộ luật đặt tên** trong `configs/presets/`: `n2_04c` (**mặc định**, đúng yêu cầu đề N2-04C: nuScenes, chỉ bật 4 kiểm tra của đề: ít điểm LiDAR,
-kích thước phi lý, chồng box, hướng ngược), `guideline_v1` (chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
-tự đặt tắt sẵn), `guideline_plus` (cùng bảng kích thước nhưng bật thêm mọi kiểm tra của tool) và `nuscenes` (quy ước nuScenes, dùng cho demo
-và các số đo trên nuScenes Mini). Chọn ở đầu form "Luật đang áp dụng" hoặc khởi động bằng
-`--preset nuscenes`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.
+Có hai **bộ luật đặt tên** trong `configs/presets/`: `n2_04c` (**mặc định**, đúng yêu cầu đề N2-04C: nuScenes, chỉ bật 4 kiểm tra của đề: ít điểm LiDAR,
+kích thước phi lý, chồng box, hướng ngược), `vinfast_test` ("Test data VinFast": chỉ các luật guideline nêu rõ, các kiểm tra có ngưỡng do tool
+tự đặt tắt sẵn; dùng cho dữ liệu VinFast). Muốn bật thêm kiểm tra thì bật từng cái trong form. Chọn bộ luật ở đầu form "Luật đang áp dụng"
+hoặc khởi động bằng `--preset vinfast_test`. Server từng lưu bộ `nuscenes` / `guideline_plus` (đã bỏ) hoặc `guideline_v1` (tên cũ của `vinfast_test`) sẽ tự về `n2_04c`. Đổi bộ luật sẽ bỏ các chỉnh sửa của bộ cũ; lựa chọn được nhớ qua lần khởi động lại.
 Trong panel của extension, nút **Luật đang áp dụng** hiện form: công tắc từng checker và các ngưỡng chỉnh được (có kiểm giá trị).
 Luật lưu ở server (`/state/rules.json` trong volume `qc_state`) nên mọi người dùng chung, và còn nguyên sau khi khởi động lại.
 Mỗi lần chạy QC ghi **mã luật** (ví dụ `0cb3fe87`, thêm `*` nếu đã chỉnh so với mặc định) vào kết quả và vào ghi chú cờ trong job,
@@ -121,7 +120,8 @@ Mở một job 3D (ví dụ `http://localhost:8080/tasks/<task>/jobs/<job>`). G�
 - Lỗi được **nhóm theo frame**, mỗi lỗi có huy hiệu **#ID** (ID đối tượng ở danh sách bên phải của CVAT) và vị trí `x, y`.
   Bấm một lỗi: nhảy tới frame đó và **chọn đúng đối tượng** trong CVAT (không tải lại trang).
 - **Lưu (Ctrl+S) mọi thay đổi trong CVAT trước khi Chạy QC**: tool chỉ đọc phần đã lưu.
-- Panel chỉ liệt kê lỗi, **không sửa box và không ghi gì vào job**.
+- Panel chỉ liệt kê lỗi, **không sửa hay xoá box**. Ghi duy nhất: nút **Thêm box vào CVAT** ở mục thiếu box thêm một track mới
+  (QC trên box đề xuất trước, hỏi xác nhận, rồi tải lại trang: lưu job trước khi bấm).
 
 ## 4. Kiểm tra cài đặt thành công
 | Việc | Kết quả đúng |

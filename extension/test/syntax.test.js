@@ -33,10 +33,19 @@ test('content.js khong co duong nao yeu cau server tu sua box', () => {
   assert.ok(!fs.readFileSync(path.join(dir, 'options.html'), 'utf8').includes('id="policy"'));
 });
 
-// Tool chi doc: khong co duong nao ghi vao CVAT (PATCH / POST / DELETE, CSRF).
-test('extension khong ghi vao CVAT', () => {
+// Ghi vao CVAT chi co MOT duong: them track moi (PATCH ?action=create) tu nut "Them box vao CVAT". Khong sua / xoa box co san.
+test('extension chi ghi vao CVAT bang lenh them track moi', () => {
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const count = (src, s) => src.split(s).length - 1;
   for (const f of ['content.js', 'lib.js', 'background.js']) {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const s of ['patchJson', "method: 'PATCH'", "method: 'DELETE'", 'X-CSRFToken', 'csrftoken', 'applyPlan', 'Ghi vào job']) assert.ok(!src.includes(s), f + ': ' + s);
+    const src = read(f);
+    for (const s of ["method: 'DELETE'", "method: 'PUT'", 'action=update', 'action=delete', 'applyPlan', 'Ghi vào job']) assert.ok(!src.includes(s), f + ': ' + s);
   }
+  assert.ok(!/patchJson|PATCH|csrf/i.test(read('background.js')));
+  const lib = read('lib.js');
+  assert.equal(count(lib, 'patchJson('), 1);                                   // chi writeTrack
+  assert.ok(lib.includes("cvat.patchJson(`/api/jobs/${jobId}/annotations?action=create`, { tags: [], shapes: [], tracks: [track] })"));
+  const content = read('content.js');
+  assert.equal(count(content, "method: 'PATCH'"), 1);                         // chi makeCvat.patchJson
+  assert.equal(count(content, 'L.writeTrack('), 1);                           // chi sau khi nguoi dung xac nhan
 });

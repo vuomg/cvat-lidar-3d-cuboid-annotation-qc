@@ -4,9 +4,9 @@
 Viết test trước khi sửa lỗi. Trước khi báo xong phải chạy cả ba bộ và cả ba phải qua:
 
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 438 test Python
-node --test extension/test/lib.test.js extension/test/syntax.test.js   # 50 test JS
-python tests/mutation_check.py                                   # 104 đột biến, test phải bắt hết
+python -W error::ResourceWarning -m unittest discover -s tests   # 482 test Python
+node --test extension/test/lib.test.js extension/test/syntax.test.js   # 56 test JS
+python tests/mutation_check.py                                   # 130 đột biến, test phải bắt hết
 ```
 
 ## Setup

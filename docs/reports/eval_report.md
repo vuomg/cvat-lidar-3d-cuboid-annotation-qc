@@ -6,18 +6,18 @@
 
 ## LOW_LIDAR_PTS
 
-Co tren GT goc (chua chen): **273** box. Precision can duoi: **27%** (TP=283, FP=767)
+Co tren GT goc (chua chen): **64** box. Precision can duoi: **44%** (TP=153, FP=192)
 
 | Muc | So box | Recall (>=WARNING) | Recall (ERROR) |
 |---|---|---|---|
-| giu 50% diem | 150 | 1% | 1% |
-| giu 25% diem | 150 | 19% | 19% |
-| giu 10% diem | 150 | 69% | 69% |
+| giu 50% diem | 150 | 0% | 0% |
+| giu 25% diem | 150 | 0% | 0% |
+| giu 10% diem | 150 | 2% | 2% |
 | 0 diem | 150 | 100% | 100% |
 
 ## BAD_SIZE
 
-Co tren GT goc (chua chen): **109** box. Precision can duoi: **85%** (TP=535, FP=92)
+Co tren GT goc (chua chen): **590** box. Precision can duoi: **26%** (TP=535, FP=1535)
 
 | Muc | So box | Recall (>=WARNING) | Recall (ERROR) |
 |---|---|---|---|
@@ -54,11 +54,11 @@ Co tren GT goc (chua chen): **1** box. Precision can duoi: **100%** (TP=656, FP=
 
 ## BOX_OFFSET
 
-Co tren GT goc (chua chen): **277** box. Precision can duoi: **31%** (TP=388, FP=883)
+Co tren GT goc (chua chen): **194** box. Precision can duoi: **37%** (TP=372, FP=642)
 
 | Muc | So box | Recall (>=WARNING) | Recall (ERROR) | Recall (BOX_OFFSET hoac LOW_LIDAR_PTS) |
 |---|---|---|---|---|
-| dich 0.5 m | 150 | 50% | 8% | 52% |
-| dich 0.8 m | 150 | 67% | 14% | 67% |
-| dich 1.2 m | 150 | 75% | 57% | 77% |
-| dich 1.8 m | 150 | 67% | 59% | 74% |
+| dich 0.5 m | 150 | 47% | 5% | 49% |
+| dich 0.8 m | 150 | 65% | 12% | 67% |
+| dich 1.2 m | 150 | 72% | 54% | 75% |
+| dich 1.8 m | 150 | 64% | 57% | 71% |

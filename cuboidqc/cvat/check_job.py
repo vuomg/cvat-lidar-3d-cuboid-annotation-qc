@@ -7,7 +7,7 @@ Dang nhap chi qua BIEN MOI TRUONG trong terminal cua ban (CVAT_TOKEN, hoac CVAT_
   python -m cuboidqc.cvat.check_job --list                       # liet ke job de lay so job
   python -m cuboidqc.cvat.check_job --job 12 --out data/job12.csv
   python -m cuboidqc.cvat.check_job --job 12 --meta data/demo_data/meta.json   # co ego pose: bat kiem tra huong
-Neu job khong co ego pose (--meta) thi bo qua HEADING_REVERSED / IMPLAUSIBLE_MOTION theo he toa do global.
+Neu job khong co ego pose (--meta) thi bo qua HEADING_REVERSED theo he toa do global.
 """
 import argparse
 import csv

@@ -196,28 +196,6 @@ class TestYawJump(unittest.TestCase):
         self.assertEqual(qc.check_yaw_jumps(anns, ["vehicle.car"] * 4, {}), [])
 
 
-class TestSpeed(unittest.TestCase):
-    def _run(self, xs, cat="vehicle.car"):
-        anns = [box("A", k, x=x) for k, x in enumerate(xs)]
-        return {r[0]["token"]: r for r in qc.check_speed(anns, [cat] * len(anns), ts(len(anns)))}
-
-    def test_teleporting_box_flagged_once(self):
-        f = self._run([0, 5, 60, 15, 20])                           # box thu 3 nhay 55 m trong 0.5 s
-        self.assertEqual(list(f), ["A_2"])
-
-    def test_barrier_should_not_move(self):
-        self.assertEqual(list(self._run([0, 0.1, 0.2], cat="movable_object.barrier")), [])
-        self.assertEqual(list(self._run([0, 3, 3.1], cat="movable_object.barrier")), ["A_1"])
-
-    def test_pedestrian_limit(self):
-        self.assertEqual(list(self._run([0, 3, 6], cat="human.pedestrian.adult")), [])     # 6 m/s
-        self.assertEqual(list(self._run([0, 12, 24], cat="human.pedestrian.adult")), ["A_1", "A_2"])
-
-    def test_without_timestamps_nothing(self):
-        anns = [box("A", k, x=k * 100.0) for k in range(3)]
-        self.assertEqual(qc.check_speed(anns, ["vehicle.car"] * 3, {}), [])
-
-
 class TestOcclusionRun(unittest.TestCase):
     def _run(self, flags):
         anns = [box("A", k, occluded=o) for k, o in enumerate(flags)]

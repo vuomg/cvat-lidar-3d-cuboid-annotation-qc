@@ -103,14 +103,7 @@
     const st = await server.call('GET', `/frames?job=${encodeURIComponent(key)}`, {});
     if (st.status !== 200) throw new Error(`Server QC: ${st.json && st.json.error ? st.json.error : 'HTTP ' + st.status}`);
     const todo = missingFrames(st.json.have, needed);
-    let done = 0;
-    await pool(todo, 4, async (idx) => {
-      const bytes = await cvat.getBytes(`/api/jobs/${jobId}/data?type=frame&quality=original&number=${idx}`);
-      const r = await server.call('PUT', `/frames/${idx}?job=${encodeURIComponent(key)}`, { bytes });
-      if (r.status !== 200) throw new Error(`Nạp frame ${idx} thất bại: ${r.json && r.json.error ? r.json.error : r.status}`);
-      done++;
-      say(`Nạp point cloud ${done}/${todo.length}...`);
-    });
+    await uploadFrames(deps, jobId, key, todo, say);
 
     const body = { job: key, annotations: ann, labels, frame_names: names };      // server chi doc, khong ghi vao CVAT
     say('Server đang chạy QC...');
@@ -120,6 +113,60 @@
     }
     if (res.status !== 200) throw new Error(`Server QC: ${res.json && res.json.error ? res.json.error : 'HTTP ' + res.status}`);
     return { result: res.json, meta, annotations: ann, labels, uploaded: todo.length };
+  }
+
+  /** Doc point cloud cua cac frame `todo` tu CVAT va nap len server QC (4 frame song song). */
+  async function uploadFrames(deps, jobId, key, todo, say) {
+    let done = 0;
+    await pool(todo, 4, async (idx) => {
+      const bytes = await deps.cvat.getBytes(`/api/jobs/${jobId}/data?type=frame&quality=original&number=${idx}`);
+      const r = await deps.server.call('PUT', `/frames/${idx}?job=${encodeURIComponent(key)}`, { bytes });
+      if (r.status !== 200) throw new Error(`Nạp frame ${idx} thất bại: ${r.json && r.json.error ? r.json.error : r.status}`);
+      done++;
+      (say || (() => {}))(`Nạp point cloud ${done}/${todo.length}...`);
+    });
+    return done;
+  }
+
+  /** Cac muc thieu box cung nhom (cung mot vat qua cac frame) voi `item`, theo thu tu frame. */
+  function missingGroup(items, item) {
+    return items.filter((it) => it.kind === 'missing' && it.group === item.group).sort((a, b) => a.frame - b.frame);
+  }
+
+  /**
+   * Hoi server QC dung track cho mot nhom thieu box va chay QC tren track do (chua ghi gi vao CVAT).
+   * Doc nhan / label / ten frame HIEN TAI cua job tu CVAT; server thieu point cloud frame nao thi nap roi hoi lai mot lan.
+   * Tra json cua server: {ok, track, label, issues} (them body da gui de kiem thu).
+   */
+  async function proposeTrack(deps, opts) {
+    const { cvat, server } = deps;
+    const jobId = opts.jobId, items = opts.items, key = items[0].job;
+    const [meta, ann, labelsResp] = await Promise.all([
+      cvat.getJson(`/api/jobs/${jobId}/data/meta`),
+      cvat.getJson(`/api/jobs/${jobId}/annotations`),
+      cvat.getJson(`/api/labels?job_id=${jobId}&page_size=100`),
+    ]);
+    const body = { job: key, annotations: ann, labels: labelsResp.results || labelsResp, frame_names: frameNames(meta),
+                   items: items.map((it) => ({ frame: it.frame, box: it.box, label: it.label })) };
+    for (let attempt = 0; ; attempt++) {
+      const r = await server.call('POST', '/propose', { json: body });
+      if (r.status !== 200) throw new Error(`Server QC: ${r.json && r.json.error ? r.json.error : 'HTTP ' + r.status}`);
+      const want = r.json.missing_frames || [];
+      if (!want.length) return { ...r.json, body };
+      if (attempt) throw new Error(`Server vẫn thiếu point cloud của frame: ${want.join(', ')}`);
+      await uploadFrames(deps, jobId, key, want, opts.onProgress);
+    }
+  }
+
+  /** Ghi track moi vao job CVAT (them, khong sua / xoa gi cua job). */
+  function writeTrack(cvat, jobId, track) {
+    return cvat.patchJson(`/api/jobs/${jobId}/annotations?action=create`, { tags: [], shapes: [], tracks: [track] });
+  }
+
+  /** Ma CSRF cua Django (cookie csrftoken) can cho lenh ghi bang phien dang nhap cua trinh duyet. */
+  function csrfToken(cookie) {
+    const m = /(?:^|;\s*)csrftoken=([^;]*)/.exec(cookie || '');
+    return m ? decodeURIComponent(m[1]) : '';
   }
 
   /**
@@ -156,6 +203,7 @@
     const tracks = new Map((ann.tracks || []).map((t) => [t.id, t]));
     const shapes = new Map((ann.shapes || []).map((s) => [s.id, s]));
     const alive = (it) => {
+      if (it.kind === 'missing') return true;               // nghi thieu box: chua co doi tuong CVAT, chay lai QC moi biet da them chua
       if (it.kind === 'track') {
         const t = tracks.get(it.track_id);
         return !!t && (t.shapes || []).some((s) => s.frame === it.frame && !s.outside);
@@ -206,6 +254,7 @@
 
   /** Khoa nhom theo doi tuong: ID CVAT neu tra duoc, khong thi track, khong thi shape. */
   function objectKey(map, item) {
+    if (item.kind === 'missing') return 'm' + (item.group ?? item.token);   // cung mot vat chua gan qua cac frame
     const cid = uiIdOf(map, item);
     if (cid !== null) return 'c' + cid;
     if (item.track_id !== null && item.track_id !== undefined) return 't' + item.track_id;
@@ -343,6 +392,8 @@
 
   /** Viec can lam cho mot ghi chu cua 4 rule cua de (mot cau ngan); null voi rule khac. */
   function actionOf(note, uiIds) {
+    const mb = /^MISSING_BOX:\s*(\d+)\/(\d+) model thấy (\S+) ở \(([^)]*)\)/.exec(String(note || ''));
+    if (mb) return `Thêm box ${mb[3]} ở (${mb[4]}) • ${mb[1]}/${mb[2]} model thấy`;
     const d = deviationOf(note);
     if (!d) return null;
     if (d.metric === 'pts') return `${d.observed} điểm • Xóa nếu trống`;
@@ -384,8 +435,10 @@
       }
     }
     const cuboids = (r.summary && r.summary.cuboids) || 0;
+    const missing = r.items.filter((it) => it.kind === 'missing').length;    // muc thieu box khong phai box da gan
+    const boxes = r.items.length - missing;
     const runs = (events || []).filter((e) => e.e === 'run').map((e, i) => ({ run: i + 1, t: e.t, flagged: e.n, seconds: e.s }));
-    return { cuboids, flagged: r.items.length, rate: cuboids ? r.items.length / cuboids : 0, todo, warnings, fp, runs,
+    return { cuboids, flagged: r.items.length, rate: cuboids ? boxes / cuboids : 0, missing, todo, warnings, fp, runs,
              byIssue: [...rows.values()].sort((a, b) => b.errors - a.errors || b.total - a.total || a.issue.localeCompare(b.issue)) };
   }
 
@@ -408,6 +461,41 @@
     return { step: todo ? 1 : 2, todo, warnings };
   }
 
+  // Chi cho phep service worker goi cac duong dan cua server QC, khong cho content script goi URL tuy y.
+  const ALLOWED_PATH = /^\/(health|rules|frames(\/\d+)?|qc|propose|view)(\?.*)?$/;
+  function allowedPath(p) {
+    return ALLOWED_PATH.test(p || '');
+  }
+
+  // Kiem tra dang thu nghiem (trung voi rules.EXPERIMENTAL cua server): panel gan nhan "Thu nghiem"
+  const EXPERIMENTAL = new Set(['MISSING_BOX']);
+  function isExperimental(issue) {
+    return EXPERIMENTAL.has(issue);
+  }
+
+  /** Duong dan GET /view cho khung nhin cua muc thieu box (diem LiDAR quanh cho nghi thieu, ban kinh r m). */
+  function viewPath(item, r) {
+    return `/view?job=${encodeURIComponent(item.job)}&frame=${item.frame}&x=${item.box[0]}&y=${item.box[1]}&r=${r}`;
+  }
+
+  /**
+   * Khung nhin tu tren xuong, o vuong 2r m quanh (cx, cy), canvas size px. He xe: x ve truoc (ve LEN tren),
+   * y sang trai (ve sang TRAI). Tra {scale (px/m), px(x, y) -> [u, v]}.
+   */
+  function bevMap(cx, cy, r, size) {
+    const scale = size / (2 * r);
+    return { scale, px: (x, y) => [size / 2 - (y - cy) * scale, size / 2 - (x - cx) * scale] };
+  }
+
+  /** 4 goc day box (he xe): truoc-trai, truoc-phai, sau-phai, sau-trai; l doc theo huong yaw. */
+  function boxCorners(x, y, l, w, yaw) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => {
+      const dx = a * l / 2, dy = b * w / 2;
+      return [x + dx * c - dy * s, y + dx * s + dy * c];
+    });
+  }
+
   function filterItems(items, f) {
     return items.filter((it) => (!f.severity || it.severity === f.severity) && (!f.issue || it.issues.includes(f.issue)));
   }
@@ -415,5 +503,6 @@
   return { SEV_ORDER, parseJobUrl, objectUrl, neededFrames, missingFrames,
            jobKey, frameNames, bytesToBase64, base64ToBytes, pool, runQc, filterItems,
            uiIdMap, uiIdOf, groupByFrame, objectKey, groupByObject, noteIssue, verdictKey, fpCases, fpLogCsv, fmtSeconds, mergeUiIds, pruneItems, resolvedByIssue, eventsCsv, deviationOf, verdictJson, actionOf,
-           commonIssues, overview, fmtPct, nextStep };
+           commonIssues, overview, fmtPct, nextStep, viewPath, bevMap, boxCorners, allowedPath,
+           uploadFrames, missingGroup, proposeTrack, writeTrack, csrfToken, isExperimental };
 });

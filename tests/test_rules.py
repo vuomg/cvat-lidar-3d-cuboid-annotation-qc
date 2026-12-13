@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 
 import numpy as np
@@ -15,7 +16,7 @@ from cuboidqc.core import guideline, pcdio  # noqa: E402
 from cuboidqc.core import qc as qc  # noqa: E402
 from cuboidqc.core import rules as rl  # noqa: E402
 from cuboidqc.server import app as qs  # noqa: E402
-from test_qc_server import Http, ServerCase, TOKEN  # noqa: E402
+from test_qc_server import PROFILE, Http, ServerCase, TOKEN  # noqa: E402
 
 LABELS = [{"id": 1, "name": "Car", "attributes": [{"id": 11, "name": "qc_issue"}, {"id": 12, "name": "qc_note"}]},
           {"id": 2, "name": "QC_SUGGESTION", "attributes": [{"id": 21, "name": "issue"}, {"id": 22, "name": "target"}, {"id": 23, "name": "note"}]}]
@@ -218,7 +219,6 @@ class TestServiceRun(Restore):
         res = svc.run({"job": "j2", "annotations": ann, "labels": LABELS, "frame_names": ["a", "b", "c"]})
         found = {i for it in res["items"] for i in it["issues"]}
         self.assertNotIn("HEADING_REVERSED", found)
-        self.assertNotIn("IMPLAUSIBLE_MOTION", found)
         self.assertTrue(any("ego pose" in w for w in res["warnings"]))        # va van noi ro la da bo qua
 
     def test_loosened_threshold_removes_flag(self):
@@ -263,17 +263,24 @@ class TestHttpRules(ServerCase, Restore):
         self.assertFalse(out["modified"])
 
     def test_preset_switch_over_http(self):
-        base = self.http.call("GET", "/rules")[1]
-        self.assertEqual({p["id"] for p in base["presets"]}, {"guideline_v1", "guideline_plus", "nuscenes", "n2_04c"})
-        self.assertEqual(self.http.call("PUT", "/rules", {"preset": "nuscenes"}, token=None)[0], 401)
-        code, out, _ = self.http.call("PUT", "/rules", {"preset": "nuscenes"})
-        self.assertEqual((code, out["preset"], out["size_source"]), (200, "nuscenes", "data"))
+        # server rieng: doi bo luat lam thay doi service, khong de anh huong cac test khac dung chung server cua lop
+        svc = qs.QcService(PROFILE)
+        httpd = qs.serve(svc, TOKEN, port=0, quiet=True)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        http = Http(httpd.server_address[1])
+        base = http.call("GET", "/rules")[1]
+        self.assertEqual({p["id"] for p in base["presets"]}, {"vinfast_test", "n2_04c"})
+        self.assertEqual(http.call("PUT", "/rules", {"preset": "vinfast_test"}, token=None)[0], 401)
+        code, out, _ = http.call("PUT", "/rules", {"preset": "vinfast_test"})
+        self.assertEqual((code, out["preset"], out["size_source"]), (200, "vinfast_test", "guideline"))
         self.assertNotEqual(out["rules_id"], base["rules_id"])
-        code, out, _ = self.http.call("PUT", "/rules", {"preset": "nope"})
-        self.assertEqual(code, 400)
-        self.assertEqual(self.http.call("GET", "/rules")[1]["preset"], "nuscenes")      # loi khong doi gi
-        code, out, _ = self.http.call("PUT", "/rules", {"preset": "guideline_v1"})
-        self.assertEqual((code, out["size_source"]), (200, "guideline"))
+        for gone in ("nope", "nuscenes", "guideline_plus", "guideline_v1"):  # cac bo cu da bo / doi ten
+            self.assertEqual(http.call("PUT", "/rules", {"preset": gone})[0], 400)
+        self.assertEqual(http.call("GET", "/rules")[1]["preset"], "vinfast_test")  # loi khong doi gi
+        code, out, _ = http.call("PUT", "/rules", {"preset": "n2_04c"})
+        self.assertEqual((code, out["size_source"]), (200, "data"))
 
     def test_rules_exposes_editable_spec_without_token_leak(self):
         body = self.http.call("GET", "/rules")[1]
@@ -284,21 +291,22 @@ class TestHttpRules(ServerCase, Restore):
 class TestPresets(Restore):
     def test_both_presets_exist_and_point_to_real_files(self):
         pre = rl.load_presets()
-        self.assertEqual(set(pre), {"guideline_v1", "guideline_plus", "nuscenes", "n2_04c"})
+        self.assertEqual(set(pre), {"vinfast_test", "n2_04c"})
         for p in pre.values():
             self.assertTrue((paths.CONFIGS / p["profile"]).exists(), p["profile"])
             self.assertTrue((paths.CONFIGS / p["config"]).exists(), p["config"])
             self.assertTrue(p["name"] and p["desc"])
 
     def test_default_is_the_topic_preset(self):
-        """Mac dinh bam dung de tai N2-04C: nuScenes + dung 4 kiem tra cua de."""
+        """Mac dinh bam dung de tai N2-04C: nuScenes + dung 4 kiem tra cua de, cong tim box thieu (chi chay khi co detector)."""
         svc = qs.QcService(None)
         self.assertEqual(svc.preset_id, "n2_04c")
         self.assertEqual(rl.DEFAULT_PRESET, "n2_04c")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("data", False))
         self.assertEqual(svc.profile_name, "profile_nuscenes.json")
         on = set(rl.CHECKS) - svc.ruleset.disabled
-        self.assertEqual(on, {"LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED"})     # it diem, kich thuoc, chong nhau, huong nguoc
+        self.assertEqual(on, {"LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED",      # it diem, kich thuoc, chong nhau, huong nguoc
+                              "MISSING_BOX"})
         self.assertEqual(svc.ruleset.frame, {"front_axis": "+x", "ground_z": 0.0})
         self.assertFalse(svc.ruleset.modified)
 
@@ -307,98 +315,103 @@ class TestPresets(Restore):
         self.assertEqual(qc.LOW_FRAC, 0.05)
         self.assertEqual(svc.ruleset.defaults["LOW_FRAC"], 0.05)          # la mac dinh cua bo luat, khong phai "da chinh"
         self.assertFalse(svc.ruleset.modified)
-        svc.select_preset("nuscenes")                                      # cung config_nuscenes.json: phai giu 0.2
+        svc.select_preset("vinfast_test")                                  # config.json: 0.2, khong bi 0.05 cua n2_04c dinh lai
         self.assertEqual(qc.LOW_FRAC, 0.2)
         svc.select_preset("n2_04c")
         self.assertEqual(qc.LOW_FRAC, 0.05)
 
-    def test_guideline_v1_is_still_available(self):
-        svc = qs.QcService(None, preset="guideline_v1")
-        self.assertEqual(svc.preset_id, "guideline_v1")
+    def test_vinfast_preset_is_available_under_its_new_name(self):
+        """Bo `guideline_v1` da doi ten thanh `vinfast_test` (Test data VinFast)."""
+        svc = qs.QcService(None, preset="vinfast_test")
+        self.assertEqual(svc.preset_id, "vinfast_test")
+        self.assertEqual(rl.load_presets()["vinfast_test"]["name"], "Test data VinFast")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("guideline", True))
         self.assertEqual(svc.profile_name, "profile.json")
 
-    def test_nuscenes_preset_uses_data_sizes_and_separate_rider(self):
-        svc = qs.QcService(None, preset="nuscenes")
-        self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("data", False))
-        self.assertEqual(svc.profile_name, "profile_nuscenes.json")
+    def test_saved_choice_of_a_removed_preset_falls_back_to_the_default(self):
+        """Server cu da luu bo `nuscenes` (nay da bo) va da bat IMPLAUSIBLE_MOTION: khoi dong phai ve n2_04c, khong loi."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "rules.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"preset": "nuscenes", "values": {"YAW_JUMP_DEG": 30}, "toggled": ["IMPLAUSIBLE_MOTION"], "frame": {}}, f)
+            svc = qs.QcService(None, rules_file=path)
+            self.assertEqual(svc.preset_id, "n2_04c")
+            self.assertFalse(svc.ruleset.modified)
+            with self.assertRaises(ValueError):
+                svc.select_preset("nuscenes")
+            with open(path, "w", encoding="utf-8") as f:                       # ten cu cua bo VinFast
+                json.dump({"preset": "guideline_v1", "values": {}, "toggled": [], "frame": {}}, f)
+            self.assertEqual(qs.QcService(None, rules_file=path).preset_id, "n2_04c")
 
     def test_switch_restores_every_parameter_and_changes_rules_id(self):
-        svc = qs.QcService(None, preset="guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
         a = svc.ruleset.rules_id()
-        svc.select_preset("nuscenes")
+        svc.select_preset("n2_04c")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("data", False))
         b = svc.ruleset.rules_id()
-        svc.select_preset("guideline_v1")
+        svc.select_preset("vinfast_test")
         self.assertEqual((qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX), ("guideline", True))
         self.assertEqual(svc.ruleset.rules_id(), a)                          # quay lai thi ma cu
         self.assertNotEqual(a, b)
 
     def test_switch_drops_edits_and_disabled_checkers(self):
-        svc = qs.QcService(None, preset="guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
         svc.ruleset.set({"YAW_JUMP_DEG": 30}, ["OVERLAP"], save=False)
-        svc.select_preset("nuscenes")
+        svc.select_preset("n2_04c")
         self.assertFalse(svc.ruleset.modified)
-        self.assertEqual(qc.DISABLED_CHECKS, svc.ruleset.default_disabled)           # chi con checker tat san cua bo nuScenes
+        self.assertEqual(qc.DISABLED_CHECKS, svc.ruleset.default_disabled)           # chi con checker tat san cua bo n2_04c
         self.assertNotIn("OVERLAP", qc.DISABLED_CHECKS)
         self.assertEqual(qc.YAW_JUMP_DEG, svc.ruleset.defaults["YAW_JUMP_DEG"])
 
     def test_unknown_preset_changes_nothing(self):
-        svc = qs.QcService(None, preset="guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
         before = svc.ruleset.rules_id()
         with self.assertRaises(ValueError):
             svc.select_preset("khong-co")
         self.assertEqual(svc.ruleset.rules_id(), before)
-        self.assertEqual(svc.preset_id, "guideline_v1")
+        self.assertEqual(svc.preset_id, "vinfast_test")
 
     def test_choice_and_edits_survive_restart_and_explicit_preset_wins(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
             svc = qs.QcService(None, rules_file=path)
-            svc.select_preset("nuscenes")
+            svc.select_preset("vinfast_test")
             svc.ruleset.set({"YAW_JUMP_DEG": 30}, ["OVERLAP"])
             want = svc.ruleset.rules_id()
-            qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = "guideline", True             # "khoi dong lai": nap lai tu file
+            qc.SIZE_SOURCE, qc.RIDER_INSIDE_BOX = "data", False                 # "khoi dong lai": nap lai tu file
             qc.YAW_JUMP_DEG, qc.DISABLED_CHECKS = 60, set()
             svc2 = qs.QcService(None, rules_file=path)
-            self.assertEqual(svc2.preset_id, "nuscenes")
-            self.assertEqual((qc.SIZE_SOURCE, qc.YAW_JUMP_DEG, qc.DISABLED_CHECKS), ("data", 30, {"OVERLAP"}))
+            self.assertEqual(svc2.preset_id, "vinfast_test")
+            self.assertEqual((qc.SIZE_SOURCE, qc.YAW_JUMP_DEG, qc.DISABLED_CHECKS), ("guideline", 30, {"OVERLAP"}))
             self.assertEqual(svc2.ruleset.rules_id(), want)
-            svc3 = qs.QcService(None, rules_file=path, preset="guideline_v1")   # --preset ro rang thang luat da luu
-            self.assertEqual(svc3.preset_id, "guideline_v1")
+            svc3 = qs.QcService(None, rules_file=path, preset="n2_04c")         # --preset ro rang thang luat da luu
+            self.assertEqual(svc3.preset_id, "n2_04c")
             self.assertFalse(svc3.ruleset.modified)                              # chinh sua cua preset khac khong bi mang sang
 
     def test_reset_keeps_the_chosen_preset(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
             svc = qs.QcService(None, rules_file=path)
-            svc.select_preset("nuscenes")
+            svc.select_preset("vinfast_test")
             svc.ruleset.set({"YAW_JUMP_DEG": 30}, [])
             svc.ruleset.reset()
             with open(path, encoding="utf-8") as f:
-                self.assertEqual(json.load(f), {"preset": "nuscenes", "values": {}, "toggled": [], "frame": {}})
-            self.assertEqual(qs.QcService(None, rules_file=path).preset_id, "nuscenes")
+                self.assertEqual(json.load(f), {"preset": "vinfast_test", "values": {}, "toggled": [], "frame": {}})
+            self.assertEqual(qs.QcService(None, rules_file=path).preset_id, "vinfast_test")
 
     def test_strict_preset_turns_off_exactly_the_non_guideline_checks(self):
-        svc = qs.QcService(None, preset="guideline_v1")
-        self.assertEqual(svc.preset_id, "guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
+        self.assertEqual(svc.preset_id, "vinfast_test")
         want = {c for c, src in rl.CHECK_SOURCE.items() if src != "guideline"}
-        self.assertEqual(want, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "IMPLAUSIBLE_MOTION"})
+        self.assertEqual(want, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "MISSING_BOX"})
         self.assertEqual(svc.ruleset.disabled, want)
         self.assertEqual(qc.DISABLED_CHECKS, want)
         self.assertFalse(svc.ruleset.modified)                              # tat san theo bo luat khong tinh la "da chinh"
 
-    def test_plus_preset_enables_everything_with_same_sizes(self):
-        svc = qs.QcService(None, preset="guideline_plus")
-        self.assertEqual(svc.ruleset.disabled, set())
-        self.assertEqual((qc.SIZE_SOURCE, qc.TRACK_SIZE_TOL), ("guideline", 0.05))
-        self.assertEqual(svc.profile_name, "profile.json")
-        self.assertNotEqual(svc.ruleset.rules_id(), qs.QcService(None, preset="guideline_v1").ruleset.rules_id())
-
     def test_toggling_a_default_off_check_marks_modified_and_survives_restart(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
-            svc = qs.QcService(None, rules_file=path, preset="guideline_v1")
+            svc = qs.QcService(None, rules_file=path, preset="vinfast_test")
             base = svc.ruleset.rules_id()
             svc.ruleset.set({}, sorted(svc.ruleset.default_disabled - {"LOW_LIDAR_PTS"}))      # bat lai LOW_LIDAR_PTS
             self.assertTrue(svc.ruleset.modified)
@@ -418,15 +431,17 @@ class TestPresets(Restore):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "rules.json")
             with open(path, "w", encoding="utf-8") as f:
-                json.dump({"preset": "guideline_v1", "values": {}, "disabled": []}, f)      # file cu: khong co `toggled`
+                json.dump({"preset": "vinfast_test", "values": {}, "disabled": []}, f)      # file cu: khong co `toggled`
             svc = qs.QcService(None, rules_file=path)
-            self.assertEqual(svc.ruleset.disabled, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "IMPLAUSIBLE_MOTION"})
+            self.assertEqual(svc.ruleset.disabled, {"LOW_LIDAR_PTS", "BOX_OFFSET", "OVERLAP", "YAW_JUMP", "MISSING_BOX"})
 
     def test_switching_preset_resets_to_that_presets_default_toggles(self):
-        svc = qs.QcService(None, preset="guideline_v1")
-        svc.select_preset("guideline_plus")
-        self.assertEqual(qc.DISABLED_CHECKS, set())
-        svc.select_preset("guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
+        svc.select_preset("n2_04c")
+        self.assertEqual(qc.DISABLED_CHECKS, svc.ruleset.default_disabled)
+        self.assertIn("BOX_OFFSET", qc.DISABLED_CHECKS)
+        self.assertNotIn("OVERLAP", qc.DISABLED_CHECKS)
+        svc.select_preset("vinfast_test")
         self.assertEqual(qc.DISABLED_CHECKS, svc.ruleset.default_disabled)
         self.assertTrue(qc.DISABLED_CHECKS)
 
@@ -440,14 +455,22 @@ class TestPresets(Restore):
         res = svc.run({"job": "j", "annotations": ann, "labels": LABELS, "frame_names": ["a", "b", "c"]})
         return {i for it in res["items"] for i in it["issues"]}
 
-    def test_strict_preset_does_not_report_tool_invented_flags_but_plus_does(self):
-        self.assertEqual(self._issues_with_empty_boxes("guideline_v1"), set())
-        self.assertIn("LOW_LIDAR_PTS", self._issues_with_empty_boxes("guideline_plus"))
+    def test_strict_preset_does_not_report_tool_invented_flags_but_topic_preset_does(self):
+        self.assertEqual(self._issues_with_empty_boxes("vinfast_test"), set())
+        self.assertIn("LOW_LIDAR_PTS", self._issues_with_empty_boxes("n2_04c"))
+
+    def test_motion_check_is_gone(self):
+        """IMPLAUSIBLE_MOTION da bo: 0 co tren 10.464 box cua 8 canh pilot khi bat het luat."""
+        self.assertNotIn("IMPLAUSIBLE_MOTION", rl.CHECKS)
+        self.assertNotIn("SPEED_LIMIT", qc.CONFIG_KEYS)
+        self.assertFalse(hasattr(qc, "check_speed"))
+        for p in rl.load_presets().values():
+            self.assertNotIn("IMPLAUSIBLE_MOTION", p.get("disabled", []))
 
     def test_every_check_has_a_source_and_label(self):
         self.assertEqual(set(rl.CHECK_SOURCE), set(rl.CHECKS))
         self.assertTrue(set(rl.CHECK_SOURCE.values()) <= set(rl.SOURCE_LABEL))
-        svc = qs.QcService(None, preset="guideline_v1")
+        svc = qs.QcService(None, preset="vinfast_test")
         for c in qs.describe_rules(svc)["checks"]:
             self.assertEqual(c["source"], rl.CHECK_SOURCE[c["id"]])
             self.assertTrue(c["source_label"])

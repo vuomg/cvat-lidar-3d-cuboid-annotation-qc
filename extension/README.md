@@ -1,6 +1,6 @@
 # Extension "Cuboid QC cho CVAT"
 
-Nút **QC** ngay trong trang job CVAT 3D: kiểm tra chất lượng cuboid, xem danh sách lỗi, nhảy tới đối tượng, đánh dấu cờ báo nhầm kèm ghi chú cho lead. **Chỉ đọc: không ghi gì vào CVAT.** Gồm hai phần:
+Nút **QC** ngay trong trang job CVAT 3D: kiểm tra chất lượng cuboid, xem danh sách lỗi, nhảy tới đối tượng, đánh dấu cờ báo nhầm kèm ghi chú cho lead. **Không sửa hay xoá box nào**; ghi duy nhất là nút **Thêm box vào CVAT** ở mục thiếu box (thêm track mới sau khi xác nhận). Gồm hai phần:
 
 ```
 Trang CVAT (extension)  ──nhãn + point cloud──►  server QC (máy bạn, 127.0.0.1)
@@ -37,6 +37,7 @@ Panel có 3 tab: **Kết quả**, **Báo cáo**, **Luật**.
 | Danh sách lỗi | Gom theo **Đối tượng** (mặc định) hoặc **Frame**. Huy hiệu **#23** là **ID đối tượng ở danh sách bên phải của CVAT**. Vạch trái: đỏ = lỗi, vàng = cảnh báo, tím = đã báo nhầm hết |
 | Bấm vào một lỗi | Nhảy tới **frame** đó, rồi **cuộn danh sách bên phải của CVAT tới đúng đối tượng và chọn nó**. Không tải lại trang. Bấm tiêu đề "Frame N" để chỉ nhảy frame. **Trước / Sau** hoặc phím **J / K** (khi con trỏ ở trong panel) |
 | **Báo nhầm** | Đánh dấu cờ sai, ghi lý do cho lead. Dòng bị gạch, không còn chặn bước nộp |
+| Mục **Thiếu box** (huy hiệu **+**, nhãn **Thử nghiệm**) | Tính năng thử nghiệm. Nhiều detector cùng thấy một vật nhưng chưa có box. Bấm: nhảy tới frame, báo vị trí (x; y) và hiện khung nhìn từ trên xuống 24×24 m quanh chỗ đó (điểm LiDAR tô theo độ cao, box model đề xuất nét đứt, box đã gán màu xám, xe màu xanh lá). Có vật thì bấm **Thêm box … vào CVAT** (server dựng track cho cả nhóm và chạy QC trên nó, luôn gồm 4 kiểm tra của đề dù đang tắt trong thẻ Luật; có Lỗi thì không cho thêm; xác nhận thì thêm track rồi tải lại trang, **lưu job trước**) hoặc tự vẽ, rồi chạy lại QC; không có vật thì **Báo nhầm**. Chỉ có khi server chạy kèm `--detections` |
 | Tab **Báo cáo** | Gửi lead (**Lưu log .csv**, Sao chép JSON, Lưu nhật ký, Xóa đánh dấu), bảng theo loại cờ (số lượng và tỉ lệ báo nhầm), lịch sử các lần chạy QC lấy từ nhật ký của trình duyệt |
 | Tab **Luật** | Bộ luật, bật/tắt từng kiểm tra, ngưỡng. Lưu trên server, dùng chung |
 
@@ -46,7 +47,7 @@ Phím trong panel không kích hoạt phím tắt của CVAT, trừ Ctrl/Cmd + p
 **Hãy lưu (Ctrl+S) mọi thay đổi chưa lưu trước khi chạy QC**: extension đọc nhãn từ server CVAT, không thấy phần chưa lưu.
 
 ## Yêu cầu về project CVAT
-Không cần cấu hình thêm: extension chỉ đọc nhãn và point cloud, không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
+Không cần cấu hình thêm: extension đọc nhãn và point cloud (ghi duy nhất: thêm track mới khi bấm Thêm box), không cần label `QC_SUGGESTION` hay thuộc tính `qc_issue` / `qc_note`.
 Extension **không** sửa box và không sửa cấu hình label của project: chỉ liệt kê lỗi, người gán quyết định.
 
 ## Bảo mật
@@ -72,6 +73,9 @@ Extension **không** sửa box và không sửa cấu hình label của project:
 - Sau khi **nạp lại hoặc cập nhật extension**, trang CVAT đang mở phải tải lại (F5); nếu không bảng sẽ báo "Extension vừa được nạp lại".
 - Mỗi lần nạp lần đầu phải chuyển toàn bộ point cloud (demo: 41 frame, 22 MB) qua máy; các lần sau dùng cache.
 - Số điểm LiDAR được tính lại từ point cloud, nên **không phụ thuộc** `num_lidar_pts` của nuScenes.
+- **Thiếu box** cần kết quả detector tính sẵn (`scripts/run_detectors.ps1`, chạy trên nuScenes thô) và `meta.json` có `sample_token`
+  của từng frame. Job không khớp frame nào thì panel báo bỏ qua kiểm tra này. Mục thiếu box không có đối tượng CVAT nên không tự chọn được và CVAT không căn camera tới đó (khung nhìn trong panel thay cho việc này);
+  khi đồng bộ (box bị xóa) mục này không bị bỏ, chạy lại QC mới biết đã thêm box chưa.
 
 ## Kiểm thử
 ```powershell
@@ -92,3 +96,6 @@ Các phần dưới đây phụ thuộc môi trường trình duyệt mà tôi k
 - [ ] **Chạy QC** qua service worker (không phải chế độ thử nghiệm) cho cùng kết quả như CLI.
 - [ ] Trên CVAT dùng HTTPS (ví dụ `cvat.edufun.ai`): service worker gọi được `http://127.0.0.1:1836` (không bị chặn).
 - [x] Bấm một lỗi trong danh sách: nhảy đúng frame và chọn đúng đối tượng (đã thử trong Chrome với 3 lỗi: #23, #46, #32).
+- [ ] Mục **Thiếu box** hiện huy hiệu **+**, bấm vào nhảy đúng frame, hiện vị trí và khung nhìn (box nét đứt nằm giữa, trùng cụm điểm); sau khi thêm box và chạy lại QC thì mục biến mất.
+- [ ] **Thêm box vào CVAT** (chỉ trên project `cuboid-qc-demo`): QC box đề xuất hiện đúng; xác nhận thì CVAT nhận lệnh ghi (không lỗi 403 CSRF),
+  trang tải lại và track mới hiện đúng chỗ, đúng label, kích thước cố định, kết thúc sau frame cuối của nhóm; Chạy QC lại thì nhóm đó biến mất.

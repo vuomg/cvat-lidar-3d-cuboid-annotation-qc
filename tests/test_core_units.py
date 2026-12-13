@@ -593,7 +593,7 @@ class TestMotionNeedsGlobalFrame(unittest.TestCase):
     de ket luan huong nguoc / chuyen dong vo ly (loi that: 56 co HEADING_REVERSED gia tren job khong co ego pose)."""
 
     def _track(self):
-        # xe chay +x o 5 m/s nhung box quay nguoc 180 do; moi frame nhay 25 m (50 m/s) de co ca IMPLAUSIBLE_MOTION
+        # xe chay +x nhung box quay nguoc 180 do
         anns = [ann("p", 0, sample="s0", prev=None, next="a", instance_token="i"),
                 ann("a", 25, sample="s1", yaw=math.pi, prev="p", next="n", instance_token="i"),
                 ann("n", 50, sample="s2", prev="a", next=None, instance_token="i")]
@@ -604,16 +604,14 @@ class TestMotionNeedsGlobalFrame(unittest.TestCase):
         rows, ctx = qc.analyze(anns, cats, {}, sample_ts=ts, **kw)
         return {r[3] for r in rows}, ctx
 
-    def test_valid_motion_flags_heading_and_speed(self):
+    def test_valid_motion_flags_heading(self):
         issues, _ = self._issues()                                    # mac dinh: toa do global (nuScenes)
         self.assertIn("HEADING_REVERSED", issues)
-        self.assertIn("IMPLAUSIBLE_MOTION", issues)
 
-    def test_ego_only_coordinates_skip_heading_and_speed(self):
+    def test_ego_only_coordinates_skip_heading(self):
         issues, ctx = self._issues(motion_valid=False)
         self.assertNotIn("HEADING_REVERSED", issues)
-        self.assertNotIn("IMPLAUSIBLE_MOTION", issues)
-        self.assertEqual((ctx["headings"], ctx["speed_jumps"]), ([], []))
+        self.assertEqual(ctx["headings"], [])
 
     def test_ego_only_coordinates_keep_frame_independent_checks(self):
         anns, cats, ts = self._track()

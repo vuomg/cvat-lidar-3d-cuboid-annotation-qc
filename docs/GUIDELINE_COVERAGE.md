@@ -16,7 +16,7 @@ của nhóm**, nên đây là độ phủ luật chứ không phải độ chín
 | Size Consistency | L, W, H giữ nguyên trong track, ±5% mỗi chiều, lấy từ keyframe chuẩn (ít bị che, dày điểm, gần LiDAR nhất) | `TRACK_SIZE_DRIFT`: **keyframe chuẩn là mốc**, các frame còn lại phải khớp nó (lệch >10% là ERROR). Nếu đa số frame lệch thì chỉ cảnh báo WARNING kèm nhắc kiểm lại mốc, không báo chính mốc là sai | Mới. Ngoại lệ (mở cửa, bốc dỡ hàng...) tool không nhận ra, người quyết |
 | | Kích thước nằm trong bảng tham chiếu 4.3 | `BAD_SIZE` chỉ xét **keyframe chuẩn** của track (cấu hình `BAD_SIZE_REFERENCE_ONLY`); frame khác lệch thì đã có `TRACK_SIZE_DRIFT`. Track chỉ có 1 keyframe hoặc không có số điểm vẫn xét từng box | Mới |
 | Track ID & Nội suy | Che ≤6 keyframe giữ ID; >6 thì kết thúc track, tạo track mới | `LONG_OCCLUSION` (chỉ chạy khi có thuộc tính `occluded`) | Mới |
-| | Nội suy không lệch khỏi điểm; quỹ đạo hợp lý theo vận tốc 0,5 s | `IMPLAUSIBLE_MOTION` (ngưỡng vận tốc theo class, của tool); `BOX_OFFSET` cho phần lệch điểm | Mới / có |
+| | Nội suy không lệch khỏi điểm; quỹ đạo hợp lý theo vận tốc 0,5 s | `BOX_OFFSET` cho phần lệch điểm. Kiểm tra vận tốc (`IMPLAUSIBLE_MOTION`) **đã bỏ**: 0 cờ trên 10.464 box của 8 cảnh pilot khi bật mọi luật | Có (lệch điểm) / bỏ (vận tốc) |
 | | Không tái sử dụng track_id | — | **Chưa làm** |
 | Consistency | Các annotator thống nhất | Không thuộc phạm vi tool (cần đồng thuận giữa người) | Không phủ |
 | Escalation | Case chưa có luật đưa mentor | Không thuộc phạm vi tool | Không phủ |
@@ -39,11 +39,11 @@ Ngoài ra, mục 2.1 nói người ngồi trên xe nằm **trong** box `Two_whee
   `configs/profile_nuscenes.json` và `configs/config_nuscenes.json` (kích thước theo thống kê nuScenes, người và xe là hai box) để tái lập các số đã đo.
 
 ## Bộ luật mặc định = chỉ luật của guideline (29/11/2026)
-Bộ luật `guideline_v1` chỉ bật các checker mà guideline nêu rõ và tool kiểm được bằng số liệu của guideline:
+Bộ luật `vinfast_test` ("Test data VinFast", trước đây `guideline_v1`) chỉ bật các checker mà guideline nêu rõ và tool kiểm được bằng số liệu của guideline:
 `BAD_SIZE` (bảng 4.3), `TRACK_SIZE_DRIFT` (khóa ±5%), `OUT_OF_SCOPE` (50/40/30 m), `LONG_OCCLUSION` (> 6 keyframe), `HEADING_REVERSED`
-(không ngược 180°, cần ego pose). Năm checker còn lại **tắt sẵn** vì ngưỡng do tool tự đặt hoặc không có trong guideline:
-`YAW_JUMP`, `IMPLAUSIBLE_MOTION`, `OVERLAP`, `BOX_OFFSET` (guideline nêu nguyên tắc, không cho số) và `LOW_LIDAR_PTS` (không có trong guideline).
-Bật lại từng cái trong form "Luật đang áp dụng", hoặc chọn bộ `guideline_plus` (cùng bảng kích thước, bật mọi checker).
+(không ngược 180°, cần ego pose). Bốn checker còn lại **tắt sẵn** vì ngưỡng do tool tự đặt hoặc không có trong guideline:
+`YAW_JUMP`, `OVERLAP`, `BOX_OFFSET` (guideline nêu nguyên tắc, không cho số) và `LOW_LIDAR_PTS` (không có trong guideline); kiểm tra thiếu box
+(`MISSING_BOX`) cũng tắt. Bật lại từng cái trong form "Luật đang áp dụng".
 Trạng thái tắt sẵn không tính là "đã chỉnh"; mã luật khác nhau giữa hai bộ.
 
 **Khóa kích thước theo class:** guideline 4.1 khóa ±5% cho mọi track và chừa ngoại lệ theo tình huống (người ngồi/cúi, xe mở cửa...), nên mặc định
@@ -63,18 +63,18 @@ người và xe 2 bánh nếu cờ ở người đi bộ quá nhiều.
 - Label lạ ngoài 8 class (adapter chỉ bỏ qua, không cảnh báo).
 - Đáy box chạm đất, `track_id` không tái sử dụng (đã ghi ở bảng trên).
 
-**Giới hạn khi dùng trên CVAT thật:** job CVAT không có ego pose, nên `HEADING_REVERSED` và `IMPLAUSIBLE_MOTION` **không chạy được** (cần vận tốc theo tọa độ global). Hướng lỗi trước đây: tool vẫn chạy hai checker này trên tọa độ ego, khiến xe đứng yên bị báo "chạy ngược" (job 2876 báo 56 lỗi giả). Đã sửa: không có ego pose thì bỏ qua hai checker này và nói rõ trong cảnh báo. `YAW_JUMP` vẫn chạy (xoay xe thu giữa hai keyframe thường nhỏ hơn ngưỡng 60°).
+**Giới hạn khi dùng trên CVAT thật:** job CVAT không có ego pose, nên `HEADING_REVERSED` **không chạy được** (cần vận tốc theo tọa độ global). Hướng lỗi trước đây: tool vẫn chạy hai checker này trên tọa độ ego, khiến xe đứng yên bị báo "chạy ngược" (job 2876 báo 56 lỗi giả). Đã sửa: không có ego pose thì bỏ qua checker này và nói rõ trong cảnh báo. `YAW_JUMP` vẫn chạy (xoay xe thu giữa hai keyframe thường nhỏ hơn ngưỡng 60°).
 
 ## Đã xác minh từ ảnh trong docx (29/11/2026)
 - **Ảnh "Kích thước khóa theo track":** frame thưa điểm lấy kích thước từ frame dày điểm (trước/sau). Vì vậy tool coi keyframe chuẩn là mốc.
 - **Ảnh "Heading đúng/ngược 180°":** mũi tên đỏ nằm dọc cạnh dài (Length) và chỉ theo hướng xe chạy. Khớp giả định cạnh `sx` (Length) dọc theo +x của cuboid CVAT.
 - **Ảnh Barrier trên CVAT:** mũi tên đỏ vuông góc với cạnh dài của rào, nên cạnh dài nằm ngang hướng. Khớp quy ước đã suy ra (hoán đổi w/l cho Barrier). Đã khớp ảnh, nhưng vẫn nên để mentor xác nhận.
 - **Sơ đồ trục cảm biến (ảnh 1):** là sơ đồ kiểu nuScenes (LiDAR: x sang phải xe, y về phía trước). Dữ liệu VinFast của nhóm có thể quy ước trục khác. Tool chỉ dùng tâm/kích thước/yaw của cuboid CVAT và khoảng cách đến xe, **không** dựa vào trục LiDAR, nên không bị ảnh hưởng, **trừ khi** nạp ego pose (`--meta`): khi đó cần khai báo đúng quy ước trục (`yaw_offset`, `yaw_sign` trong `CVAT_CALIBRATION.md`). Chưa có ego pose VinFast để kiểm.
-- Dữ liệu và số đo nuScenes (bộ luật `nuscenes`) chỉ để tái lập kết quả đã công bố và để thử tool, **không** dùng để suy ra chất lượng của dữ liệu VinFast.
+- Dữ liệu và số đo nuScenes (bộ luật `n2_04c`) chỉ để tái lập kết quả đã công bố và để thử tool, **không** dùng để suy ra chất lượng của dữ liệu VinFast.
 
 ## Hệ tọa độ cảm biến (có thiết lập)
-Mỗi bộ luật mang một hệ tọa độ mặc định, chỉnh được trong form "Luật đang áp dụng": **VF LiDAR** (`guideline_v1`: gốc ở tâm LiDAR 40 tia trên nóc,
-x trái, y sau, z lên, mũi xe hướng **-y**, mặt đất z ≈ -1,72 m, theo slide "Mỗi bộ dữ liệu chọn gốc và trục riêng", guideline Bài 5) và **nuScenes ego** (`nuscenes`).
+Mỗi bộ luật mang một hệ tọa độ mặc định, chỉnh được trong form "Luật đang áp dụng": **VF LiDAR** (`vinfast_test`: gốc ở tâm LiDAR 40 tia trên nóc,
+x trái, y sau, z lên, mũi xe hướng **-y**, mặt đất z ≈ -1,72 m, theo slide "Mỗi bộ dữ liệu chọn gốc và trục riêng", guideline Bài 5) và **nuScenes ego** (`n2_04c`).
 Thiết lập "mũi xe hướng về trục" chỉ dùng để xoay vị trí và hướng về hệ xe (x về phía trước) **trước khi ghép ego pose**; vì vậy nó chỉ ảnh hưởng
 `HEADING_REVERSED` khi job có ego pose. Nếu đặt sai, xe đỗ ven đường có thể bị báo "hướng ngược" (đã có test tái hiện). Điểm LiDAR, `BOX_OFFSET`,
 khoảng cách, kích thước và yaw nhảy giữ nguyên hệ cảm biến. Độ cao mặt đất (z) chỉ là mốc dự phòng cho `BOX_GROUND` (mặc định tự ước lượng từ point cloud). Trên job 2876, mốc VF -1,72 m trong slide không khớp: đáy box nằm ở z≈-2,9; tool báo z ước lượng khác thiết lập để bạn sửa.

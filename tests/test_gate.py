@@ -63,7 +63,7 @@ class TestRunAgainstFakeCvat(unittest.TestCase):
         FakeJobCvat.log.clear()
         FakeJobCvat.missing_frame = None
         default = rules.DEFAULT_PRESET                         # gate phai ghim bo luat cua de, khong theo mac dinh chung
-        rules.DEFAULT_PRESET = "guideline_plus"
+        rules.DEFAULT_PRESET = "vinfast_test"
         self.addCleanup(setattr, rules, "DEFAULT_PRESET", default)
         res_, decision, why = gate.run(cc.Client("http://127.0.0.1:%d" % srv.server_address[1], token="T"), 5, None)
         self.assertEqual(decision, "NEED_REVIEW")

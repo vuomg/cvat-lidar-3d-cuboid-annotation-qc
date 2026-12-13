@@ -110,9 +110,6 @@ TRACK_SIZE_TOL = 0.05          # khoa kich thuoc trong track: lech toi da +-5% m
 TRACK_SIZE_ERR = 0.10          # lech > 10% => ERROR (heuristic cua tool, guideline khong neu)
 YAW_JUMP_DEG = 60              # yaw nhay >= 60 do giua hai keyframe lien tiep => co (heuristic: guideline chi neu 'doi muot')
 YAW_JUMP_ERR_DEG = 150         # nhay >= 150 do (gan nhu lat nguoc) => ERROR
-SPEED_LIMIT = {"vehicle.car": 45.0, "vehicle.truck": 35.0, "vehicle.trailer": 35.0, "vehicle.bus": 30.0,
-               "vehicle.construction": 15.0, "vehicle.motorcycle": 30.0, "vehicle.bicycle": 15.0,
-               "human.": 10.0, "movable_object.barrier": 1.0}   # m/s, heuristic: vuot => quy dao khong hop ly
 MAX_OCCLUDED_FRAMES = 6        # che > 6 keyframe phai ket thuc track (guideline 4.2)
 SCOPE_MARGIN_M = 2.0           # sai so khi so voi pham vi 50/40/30 m
 DISABLED_CHECKS = set()     # checker bi tat (core/rules.py, extension): cac issue nay bi bo khoi ket qua
@@ -505,38 +502,6 @@ def check_yaw_jumps(anns, cats, sample_ts):
     return res
 
 
-def _speed_limit(cat):
-    best = None
-    for prefix, v in SPEED_LIMIT.items():
-        if cat.startswith(prefix) and (best is None or len(prefix) > len(best[0])):
-            best = (prefix, v)
-    return best[1] if best else None
-
-
-def check_speed(anns, cats, sample_ts):
-    """Quy dao hop ly (guideline 4.1): van toc giua hai keyframe khong vuot muc hop ly cua class (rao chan gan nhu
-    dung yen). Can toa do global + timestamp. Tra list (ann, cat, severity, toc_do, gioi_han)."""
-    res = []
-    for seq in _track_sequences(anns, cats, sample_ts, need=lambda a: "translation" in a):
-        limit = _speed_limit(seq[0][2])
-        if limit is None:
-            continue
-        n = len(seq)
-
-        def speed(i, j, seq=seq):
-            dt = seq[j][0] - seq[i][0]
-            if dt <= 0:
-                return float("inf")
-            p, q = seq[i][1]["translation"], seq[j][1]["translation"]
-            return math.hypot(q[0] - p[0], q[1] - p[1]) / dt
-        bad = lambda i: speed(i - 1, i) > limit                                 # noqa: E731
-        bad2 = lambda j: speed(j - 1, j + 1) > limit                            # noqa: E731
-        for i in _break_indices(n, bad, bad2):
-            v = speed(i - 1, i)
-            res.append((seq[i][1], seq[i][2], "ERROR" if v > 2 * limit else "WARNING", v, limit))
-    return res
-
-
 def check_occlusion_runs(anns, cats, sample_ts):
     """Bi che qua 6 frame lien tiep van giu cung track (guideline 4.2): phai ket thuc track va tao track moi.
     Chi chay khi annotation co thuoc tinh 'occluded'. Tra list (ann dau doan che, cat, severity, so_frame)."""
@@ -618,7 +583,7 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     anns_motion    : cung danh sach annotation (cung thu tu, cung token) nhung o toa do GLOBAL, dung de tinh
                      van toc; None -> dung anns
     motion_valid   : False khi chi co toa do EGO (khong co ego pose): van toc suy ra gom ca chuyen dong cua xe thu nen
-                     bo HEADING_REVERSED va IMPLAUSIBLE_MOTION (YAW_JUMP, doi kich thuoc... khong phu thuoc he toa do)
+                     bo HEADING_REVERSED (YAW_JUMP, doi kich thuoc... khong phu thuoc he toa do)
     points_fn      : f(sample_token) -> mang Nx3 numpy cung he toa do voi anns, hoac None; None -> bo BOX_OFFSET
     Tra (rows, ctx).
     """
@@ -667,10 +632,6 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
     for a, cat, sev, jump in yaw_jumps:
         rows.append((a["sample_token"], a["token"], cat, "YAW_JUMP", sev,
                      "yaw nhảy %.0f° so với keyframe trước (guideline: yaw đổi mượt)" % jump))
-    speed_jumps = check_speed(motion, cats, sample_ts) if motion_valid else []
-    for a, cat, sev, v, limit in speed_jumps:
-        rows.append((a["sample_token"], a["token"], cat, "IMPLAUSIBLE_MOTION", sev,
-                     "vị trí nhảy so với keyframe trước: %.1f m/s (> %.1f m/s hợp lý cho class này)" % (v, limit)))
     occlusion_runs = check_occlusion_runs(anns, cats, sample_ts)
     for a, cat, sev, n_frames in occlusion_runs:
         rows.append((a["sample_token"], a["token"], cat, "LONG_OCCLUSION", sev,
@@ -695,7 +656,7 @@ def analyze(anns, cats, vis, dist=None, sample_ts=None, ranges=None, expect=None
 
     ctx = dict(anns=anns, cats=cats, ranges=ranges, expect=expect, overlaps=overlaps, headings=headings,
                dist=dist, vis=vis, offsets=offsets, size_drifts=size_drifts, yaw_jumps=yaw_jumps,
-               speed_jumps=speed_jumps, occlusion_runs=occlusion_runs, scopes=scopes,
+               occlusion_runs=occlusion_runs, scopes=scopes,
                grounds=grounds, ground_stats=ground_stats)
     return rows, ctx
 
@@ -768,7 +729,7 @@ CONFIG_KEYS = [
     "USE_POINTS", "FIT_RADIUS", "FIT_STEP", "FIT_MIN_PTS", "FIT_MIN_SHIFT", "FIT_GAIN",
     "FIT_MIN_GAIN_PTS", "FIT_ERR_SHIFT", "FIT_ERR_GAIN", "FIT_COMPACT_REL", "FIT_MIN_COMPACT",
     "SIZE_SOURCE", "BAD_SIZE_REFERENCE_ONLY", "SIZE_LOCK_RIGID_ONLY", "FIT_ABOVE_PTS", "GROUND_TOL_M", "GROUND_ERR_M", "GROUND_AUTO", "GROUND_RING_M", "GROUND_GAP_M",
-    "GROUND_WINDOW_M", "GROUND_MIN_PTS", "GROUND_FLAT_M", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG", "SPEED_LIMIT",
+    "GROUND_WINDOW_M", "GROUND_MIN_PTS", "GROUND_FLAT_M", "TRACK_SIZE_TOL", "TRACK_SIZE_ERR", "YAW_JUMP_DEG", "YAW_JUMP_ERR_DEG",
     "MAX_OCCLUDED_FRAMES", "SCOPE_MARGIN_M", "RIDER_INSIDE_BOX", "FRAME_DT_S",
 ]
 

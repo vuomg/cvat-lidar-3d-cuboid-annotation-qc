@@ -11,14 +11,16 @@ import threading
 
 from cuboidqc import paths
 from cuboidqc.core import guideline
+from cuboidqc.core import missing
 from cuboidqc.core import qc
 
 # checker -> ten hien thi
 CHECKS = {
     "LOW_LIDAR_PTS": "Ít điểm LiDAR", "BAD_SIZE": "Kích thước bất thường", "OVERLAP": "Hai box chồng nhau",
     "BOX_OFFSET": "Box lệch khỏi điểm", "HEADING_REVERSED": "Hướng bị ngược", "TRACK_SIZE_DRIFT": "Kích thước đổi trong track",
-    "YAW_JUMP": "Hướng nhảy đột ngột", "IMPLAUSIBLE_MOTION": "Chuyển động vô lý", "LONG_OCCLUSION": "Che quá lâu",
+    "YAW_JUMP": "Hướng nhảy đột ngột", "LONG_OCCLUSION": "Che quá lâu",
     "OUT_OF_SCOPE": "Ngoài phạm vi gán nhãn", "BOX_GROUND": "Đáy box không chạm đất",
+    "MISSING_BOX": "Thiếu box (model thấy, chưa gán)",
 }
 # Nguon goc cua tung checker:
 #   guideline : guideline neu ro luat va tool kiem duoc bang so lieu cua guideline
@@ -27,9 +29,11 @@ CHECKS = {
 CHECK_SOURCE = {
     "BAD_SIZE": "guideline", "TRACK_SIZE_DRIFT": "guideline", "OUT_OF_SCOPE": "guideline", "LONG_OCCLUSION": "guideline",
     "HEADING_REVERSED": "guideline", "BOX_GROUND": "guideline",
-    "YAW_JUMP": "implied", "IMPLAUSIBLE_MOTION": "implied", "OVERLAP": "implied", "BOX_OFFSET": "implied",
-    "LOW_LIDAR_PTS": "tool",
+    "YAW_JUMP": "implied", "OVERLAP": "implied", "BOX_OFFSET": "implied",
+    "LOW_LIDAR_PTS": "tool", "MISSING_BOX": "tool",
 }
+# kiem tra dang thu nghiem (panel gan nhan "Thu nghiem"): tim box thieu bang bo phieu detector
+EXPERIMENTAL = {"MISSING_BOX"}
 SOURCE_LABEL = {"guideline": "Theo guideline", "implied": "Guideline nêu nguyên tắc, ngưỡng do tool đặt",
                 "tool": "Không có trong guideline"}
 
@@ -54,7 +58,46 @@ EDITABLE = {
     "YAW_JUMP_ERR_DEG": ("YAW_JUMP", "Góc nhảy báo lỗi (độ)", "float", 20, 180),
     "MAX_OCCLUDED_FRAMES": ("LONG_OCCLUSION", "Số keyframe bị che tối đa", "int", 1, 40),
     "SCOPE_MARGIN_M": ("OUT_OF_SCOPE", "Dung sai phạm vi (m)", "float", 0.0, 20.0),
+    "MISSING_MIN_VOTES": ("MISSING_BOX", "Số model phải cùng thấy (lớn hơn số model đã nạp thì tính là tất cả)", "int", 1, 5),
+    "MISSING_SCORE_TRANSFUSION_L": ("MISSING_BOX", "Độ tin cậy tối thiểu: TransFusion-L", "float", 0.05, 0.95),
+    "MISSING_SCORE_VOXELNEXT": ("MISSING_BOX", "Độ tin cậy tối thiểu: VoxelNeXt", "float", 0.05, 0.95),
+    "MISSING_SCORE_CENTERPOINT_PP": ("MISSING_BOX", "Độ tin cậy tối thiểu: CenterPoint-PP", "float", 0.05, 0.95),
+    "MISSING_MIN_PTS": ("MISSING_BOX", "Số điểm LiDAR tối thiểu trong box đề xuất", "int", 1, 200),
+    "MISSING_COVER_SMALL_M": ("MISSING_BOX", "Coi là đã có box nếu box gần hơn: người, xe 2 bánh, rào (m)", "float", 0.1, 3.0),
+    "MISSING_COVER_LARGE_M": ("MISSING_BOX", "Coi là đã có box nếu box gần hơn: xe (m)", "float", 0.2, 6.0),
 }
+# Tham so khong nam trong qc: key -> (module, bien, khoa trong dict hoac None). Khoa khac: bien cung ten trong qc.
+TARGET = {
+    "MISSING_MIN_VOTES": (missing, "MIN_VOTES", None),
+    "MISSING_SCORE_TRANSFUSION_L": (missing, "MODEL_SCORE_MIN", "transfusion_l"),
+    "MISSING_SCORE_VOXELNEXT": (missing, "MODEL_SCORE_MIN", "voxelnext"),
+    "MISSING_SCORE_CENTERPOINT_PP": (missing, "MODEL_SCORE_MIN", "centerpoint_pp"),
+    "MISSING_MIN_PTS": (missing, "MIN_PTS", None),
+    "MISSING_COVER_SMALL_M": (missing, "COVER_DIST", "small"),
+    "MISSING_COVER_LARGE_M": (missing, "COVER_DIST", "large"),
+}
+
+
+def get_value(key):
+    mod, name, sub = TARGET.get(key, (qc, key, None))
+    v = getattr(mod, name)
+    return v[sub] if sub else v
+
+
+def set_value(key, value):
+    mod, name, sub = TARGET.get(key, (qc, key, None))
+    if sub:
+        value = dict(getattr(mod, name), **{sub: value})     # dict moi: khong sua dict dang duoc noi khac giu
+    setattr(mod, name, value)
+
+
+# gia tri trong code cua cac tham so ngoai qc (file config cua bo luat khong cham toi): dat lai khi doi bo luat
+MODULE_DEFAULTS = {k: get_value(k) for k in TARGET}
+
+
+def reset_module_defaults():
+    for k, v in MODULE_DEFAULTS.items():
+        set_value(k, v)
 # He toa do cam bien: chieu cua MUI XE trong he cam bien (anh huong HEADING_REVERSED khi co ego pose) va do cao mat dat
 FRONT_ANGLE = {"+x": 0.0, "+y": 90.0, "-x": 180.0, "-y": -90.0}
 GROUND_Z_RANGE = (-10.0, 10.0)
@@ -102,7 +145,7 @@ def load_presets(directory=None):
 
 
 def current_values():
-    return {k: getattr(qc, k) for k in EDITABLE}
+    return {k: get_value(k) for k in EDITABLE}
 
 
 def _clean(key, v):
@@ -194,7 +237,7 @@ class RuleSet:
             vals, dis = validate(base, disabled)
             new_frame = clean_frame(frame, self.frame) if frame is not None else self.frame
             for k, v in vals.items():
-                setattr(qc, k, v)
+                set_value(k, v)
             qc.DISABLED_CHECKS = set(dis)
             self.disabled = set(dis)
             self.frame = new_frame

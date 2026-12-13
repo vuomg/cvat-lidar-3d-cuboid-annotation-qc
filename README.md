@@ -6,8 +6,8 @@
 > Keywords: CVAT, LiDAR, point cloud, 3D cuboid, annotation quality, label error detection, nuScenes.
 
 Công cụ kiểm tra chất lượng nhãn **cuboid 3D** trên point cloud LiDAR: tìm box sai hướng, sai kích thước, chồng nhau hoặc quá ít
-điểm, gợi ý sửa, và dùng trực tiếp trong CVAT (nút **QC** do extension thêm vào trang job). Tool **chỉ đánh dấu và gợi ý**, không ghi gì vào job:
-người làm tự sửa trong CVAT.
+điểm, gợi ý sửa, và dùng trực tiếp trong CVAT (nút **QC** do extension thêm vào trang job). Tool **chỉ đánh dấu và gợi ý**, không sửa hay xoá box nào:
+người làm tự sửa trong CVAT. Ngoại lệ duy nhất: nút **Thêm box vào CVAT** ở mục thiếu box (thêm một track mới sau khi người dùng xác nhận).
 
 **Phạm vi dữ liệu: nuScenes.** Mọi số đo, ngưỡng mặc định (`configs/profile_nuscenes.json`, `config_nuscenes.json`), dữ liệu demo và pilot đều
 dựng từ **nuScenes v1.0-mini** (8 class quy về taxonomy của guideline, ego pose có sẵn). Dữ liệu khác (ví dụ VinFast) chỉ là tùy chọn
@@ -29,8 +29,8 @@ bật đúng bốn kiểm tra đó:
 | Cuboid chồng nhau | `OVERLAP` |
 | Hướng ngược chiều di chuyển | `HEADING_REVERSED` (cần ego pose, nuScenes có sẵn) |
 
-Các kiểm tra còn lại bên dưới (`BOX_OFFSET`, khóa kích thước theo track, yaw nhảy, phạm vi, che quá lâu, đáy chạm đất, vận tốc) là **phần mở rộng**,
-tắt sẵn trong bộ mặc định và bật thêm được trong form "Luật đang áp dụng". Bộ `guideline_v1` / `guideline_plus` (bảng kích thước theo guideline docx)
+Các kiểm tra còn lại bên dưới (`BOX_OFFSET`, khóa kích thước theo track, yaw nhảy, phạm vi, che quá lâu, đáy chạm đất) là **phần mở rộng**,
+tắt sẵn trong bộ mặc định và bật thêm được trong form "Luật đang áp dụng". Bộ `vinfast_test` ("Test data VinFast", bảng kích thước theo guideline docx)
 và hệ trục riêng của dữ liệu VinFast là **tùy chọn ngoài phạm vi của đề**; việc xử lý dữ liệu VinFast do nhóm làm riêng.
 Hai chỉ số của đề (vòng bị trả lại, IoU 3D) đo bằng **pilot nhỏ** ([`docs/PILOT_MINI.md`](docs/PILOT_MINI.md): 4 người, 8 cảnh nuScenes có lỗi chèn, 16 task,
 reviewer tự động; mỗi người chạy CVAT trên máy mình). Cách chạy: [`docs/HUONG_DAN_PILOT.md`](docs/HUONG_DAN_PILOT.md) (người chạy pilot),
@@ -50,7 +50,7 @@ Mỗi cờ có mức `ERROR` / `WARNING`, ghi chú lý do và (nếu có) **gợ
 của class, dịch box.
 
 ### Luật theo guideline gán nhãn (3D Cuboid Annotation Guideline V1)
-Không thuộc bộ mặc định `n2_04c`: các luật này nằm trong bộ `guideline_v1` / `guideline_plus` (chọn trong extension hoặc `--preset`).
+Không thuộc bộ mặc định `n2_04c`: các luật này nằm trong bộ `vinfast_test` (chọn trong extension hoặc `--preset`).
 Đối chiếu từng hạng mục reviewer trong [`docs/GUIDELINE_COVERAGE.md`](docs/GUIDELINE_COVERAGE.md).
 
 | Issue | Luật guideline | Phát hiện |
@@ -58,7 +58,6 @@ Không thuộc bộ mặc định `n2_04c`: các luật này nằm trong bộ `g
 | `BAD_SIZE` | Bảng kích thước tham chiếu 4.3, sai số ±5% (xe) / ±10% (người, xe hai bánh, rào) | Ngoài khoảng của bảng (Barrier: cạnh dài ngang hướng) |
 | `TRACK_SIZE_DRIFT` | Khóa kích thước trong track ±5%, theo keyframe dày điểm nhất | Một chiều lệch >5% (>10% là ERROR) |
 | `YAW_JUMP` | Yaw đổi mượt, không nhảy 180° | Yaw nhảy ≥60° giữa hai keyframe liền nhau |
-| `IMPLAUSIBLE_MOTION` | Quỹ đạo hợp lý theo vận tốc mỗi 0,5 s | Vị trí nhảy vượt vận tốc hợp lý của class |
 | `LONG_OCCLUSION` | Che >6 keyframe thì kết thúc track, tạo track mới | Đoạn `occluded` dài hơn 6 frame |
 | `OUT_OF_SCOPE` | Phạm vi vẽ: xe ≤50 m, người và xe hai bánh ≤40 m, rào ≤30 m | Box xa hơn phạm vi (+2 m) |
 | `OVERLAP` | Người ngồi trên xe nằm **trong** box `Two_wheels` | Pedestrian chồng Two_wheels là lỗi (`RIDER_INSIDE_BOX`) |
@@ -99,7 +98,8 @@ flowchart TB
 ```
 
 ### 3. Kiến trúc khi dùng trong CVAT
-Extension chỉ đọc, bằng phiên đăng nhập sẵn có của trình duyệt; server QC chỉ tính toán và không có quyền vào CVAT.
+Extension đọc bằng phiên đăng nhập sẵn có của trình duyệt và chỉ ghi một việc: thêm track mới khi người dùng bấm **Thêm box vào CVAT**
+(PATCH `?action=create`, kèm mã CSRF trong cookie; không sửa / xoá box có sẵn). Server QC chỉ tính toán và không có quyền vào CVAT.
 
 ```mermaid
 flowchart LR
@@ -136,17 +136,18 @@ Quy trình QC (gate sau khi nộp, trước reviewer): [`docs/QUY_TRINH.md`](doc
 cvat-lidar-3d-cuboid-annotation-qc/
 ├── cuboidqc/                  # package Python
 │   ├── paths.py               # mọi đường dẫn mặc định ở một chỗ
-│   ├── core/                  # qc (checker), boxfit, fixes, lidar, pcdio, qcprofile
+│   ├── core/                  # qc (checker), boxfit, fixes, lidar, pcdio, qcprofile, missing (box thiếu)
 │   ├── cvat/                  # adapter, client REST, runner (phân tích một job, chỉ đọc), gate, setup, demo, calibrate
 │   ├── server/app.py          # server QC local cho extension
-│   └── evaluation/            # đánh giá trên lỗi chèn, held-out, quét ngưỡng, demo quét so với GT, bộ công cụ pilot
+│   └── evaluation/            # đánh giá trên lỗi chèn, held-out, quét ngưỡng, demo quét so với GT, chạy detector + đo box thiếu, bộ công cụ pilot
 ├── extension/                 # extension trình duyệt (Manifest V3) + test JS
-├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, copy_token.ps1, run_server.py, make_synthetic.py
-├── configs/                   # presets/ (n2_04c mặc định, nuscenes, guideline_v1, guideline_plus), profile*.json (thống kê),
+├── scripts/                   # demo.ps1, save_login.ps1, start_server.ps1, copy_token.ps1, run_server.py, make_synthetic.py, run_detectors.ps1
+├── configs/                   # presets/ (n2_04c mặc định, vinfast_test), profile*.json (thống kê),
 │                              # config*.json (ngưỡng), guideline.json, pilot_plan.csv (kế hoạch pilot đã chốt)
 ├── docs/                      # hướng dẫn pilot, guideline pilot, đối chiếu guideline, quy trình, reports/
-├── tests/                     # 438 test Python + kiểm tra đột biến (104 đột biến)
-├── Dockerfile, docker-compose.yml, docker-compose.pilot.yml   # server QC (bản pilot: bộ n2_04c + ego pose của cảnh)
+├── tests/                     # 482 test Python + kiểm tra đột biến (130 đột biến)
+├── Dockerfile, docker-compose.yml, docker-compose.pilot.yml   # server QC (bản pilot: bộ n2_04c + ego pose của cảnh + kết quả detector)
+├── docker/detector/           # image GPU chạy detector 3D (OpenPCDet) cho kiểm tra thiếu box
 └── data/                      # sinh ra khi chạy (demo, log, báo cáo); không đưa vào git
 ```
 
@@ -172,21 +173,20 @@ Chi tiết từng bước, cách nạp extension và xử lý sự cố: [`SETUP
 
 ## Kết quả đã đo (và độ tin cậy)
 
-> Các con số dưới đây đo với quy ước nuScenes (`--config configs/config_nuscenes.json`: kích thước theo thống kê nuScenes, người và xe là hai box),
-> cùng cấu hình mà bộ mặc định `n2_04c` dùng, nhưng **trước** một số thay đổi ngưỡng sau đó (ví dụ ngưỡng ít điểm LiDAR 0,05 của `n2_04c`), nên chưa tính lại.
-> Với bộ `guideline_v1`, cờ `BAD_SIZE` trên nhãn nuScenes nhiều hơn rõ rệt (693 → 2598 dòng), vì nuScenes không gán nhãn theo guideline này;
-> xem `docs/GUIDELINE_COVERAGE.md`.
+> Bảng dưới đo lại ngày 13/12 bằng `python -m cuboidqc.evaluation.nuscenes` với bộ mặc định `n2_04c` (kích thước theo thống kê nuScenes,
+> ngưỡng ít điểm LiDAR 0,05). Với bộ `vinfast_test` (trước đây tên `guideline_v1`), cờ `BAD_SIZE` trên nhãn nuScenes nhiều hơn rõ rệt,
+> vì nuScenes không gán nhãn theo guideline này; xem `docs/GUIDELINE_COVERAGE.md`.
 
 Mọi con số dưới đây đo trên **lỗi tự chèn vào nhãn nuScenes Mini** (nhãn người, nhưng không có nhãn "box nào là lỗi"), nên
 độ chính xác thật (precision) **chưa biết**; precision nêu là **cận dưới** (mọi cờ trên nhãn gốc đều tính là báo nhầm).
 
 | Checker | Bắt lỗi chèn | Cờ trên nhãn gốc (cận dưới precision) |
 |---|---|---|
-| Hướng ngược | 100% từ lệch ≥ 135°; 0% ở lệch 90° | 1 box (~100%) |
+| Hướng ngược | 100% từ lệch ≥ 135°; 37% ở 120°; 0% ở 90° | 1 box (~100%) |
 | Box chồng | 100% | 48 box (88%) |
-| Kích thước | ×1,6 trở lên 95–100%; lỗi nhẹ ×1,15 gần như không bắt được | 109 box (85%) |
-| Box lệch vị trí | 50–75% | 277 box (31%) |
-| Ít điểm LiDAR | 0 điểm 100%; giảm một nửa gần 0% | 273 box (27%) |
+| Kích thước | ×1,6 trở lên 97–100%; ×1,3 chỉ 19%; ×1,15 không bắt được | 590 box (26%) |
+| Box lệch vị trí (mở rộng, tắt sẵn) | 47–72% | 194 box (37%) |
+| Ít điểm LiDAR | 0 điểm 100%; còn 10% số điểm chỉ 2% | 64 box (44%) |
 
 Báo cáo đầy đủ: [`docs/reports/`](docs/reports/).
 
@@ -199,6 +199,28 @@ Báo cáo đầy đủ: [`docs/reports/`](docs/reports/).
 - Bản HTML `data/scan_vs_gt.html` (sinh cùng lệnh trên, không commit, mở bằng trình duyệt) có trình phát từng frame như video,
   xem 2D hoặc 3D, bật/tắt từng lớp: GT (đáp án), lỗi chèn, tool bắt (cờ + bắt/sót), box khác; kèm ảnh nhìn từ trên xuống cho từng lỗi chèn.
 - Lỗi chèn ở mức rõ, và ngưỡng ít điểm đã chỉnh trên chính các cảnh này, nên con số có thể lạc quan.
+
+**Tìm box thiếu bằng bỏ phiếu detector — thử nghiệm** (panel gắn nhãn **Thử nghiệm**; [`docs/reports/missing_box.md`](docs/reports/missing_box.md)). 4 kiểm tra trên chỉ xét
+box đã gán. `MISSING_BOX` báo khi **cả 3 detector 3D** (OpenPCDet, weight nuScenes: TransFusion-L, VoxelNeXt, CenterPoint-PointPillar)
+cùng thấy một vật có ≥5 điểm (bỏ lớp sát đất) mà chưa có box nào ở gần; mức **Cảnh báo**, không chặn nộp.
+- Đo kiểu leave-one-out: lần lượt giả sử từng box GT bị bỏ sót, tool có báo thiếu ở đó không; báo nhầm đếm trên nhãn đầy đủ.
+  Ngưỡng tin cậy **0,5 cho cả 3 model**. Trên 2 cảnh model **chưa thấy** (scene-0103, scene-0916): bắt **70,5%** box thiếu có ≥5 điểm,
+  **8,6 báo nhầm / 100 frame** (khoảng 3–4 mục / job 40 frame). Ngưỡng cũ 0,3 / 0,3 / 0,4: 83% nhưng 36 báo nhầm / 100 frame;
+  0,6: 55% mà báo nhầm không giảm thêm. Cho ≥2/3 model (0,5): 85% nhưng 53 báo nhầm / 100 frame. 6 cảnh còn lại nằm trong split
+  train của weight nên số ở đó lạc quan. Số báo nhầm trên val ở 0,5 chỉ còn 7 lần nên dao động nhiều.
+- TransFusion-L một mình (0,5) bắt 73,6% / 11,1 báo nhầm trên val; bỏ phiếu 3/3 ít báo nhầm hơn và vật cả 3 model cùng thấy hiếm khi là rác.
+- Box <5 điểm (khoảng 40% box GT) không bắt được theo thiết kế; nhóm yếu nhất là xe 2 bánh, rào, người (31–43% trên mọi box).
+- Báo nhầm còn lại: khoảng một nửa không có nhãn nuScenes nào trong 2,5 m (rào, người: vật thật chưa gán hoặc model nhầm,
+  chưa xem tay), phần lớn số còn lại là đám đông (box model lệch 0,6–2,5 m so với người đã gán).
+- Kiểm đầu-cuối trên server Docker: bỏ cả 3 track xe khỏi job scene-0103 → cả 3 bị báo, mỗi xe gom thành một nhóm qua các frame.
+- Tham số (số model phải cùng thấy, ngưỡng tin cậy từng model, số điểm, khoảng cách coi là đã có box) chỉnh được trong thẻ **Luật**.
+  Bấm một mục thiếu box: panel hiện khung nhìn từ trên xuống 24×24 m quanh chỗ đó (điểm LiDAR, box đề xuất, box đã gán, xe).
+- Nút **Thêm box vào CVAT**: server dựng một track từ box của model cho cả nhóm (kích thước trung vị giữ cố định, mũi xe một chiều,
+  keyframe outside sau frame cuối), **chạy QC trên track đó** cùng nhãn hiện tại, luôn gồm 4 kiểm tra của đề dù đang tắt trong thẻ Luật; có Lỗi (ví dụ chồng box có sẵn) thì không cho thêm.
+  Người dùng xác nhận (sau khi lưu job) thì extension thêm track vào job và tải lại trang. Box do model đoán: vẫn phải kiểm và chỉnh.
+- Chạy model: image `docker/detector` (dùng lại image GPU có sẵn, thêm nvcc 12.4, spconv, OpenPCDet) và `scripts/run_detectors.ps1`;
+  kết quả vào `data/detections/`, server đọc bằng `--detections` (đã gắn trong `docker-compose.pilot.yml`). Frame của job nối với
+  kết quả model qua `sample_token` trong `meta.json`.
 
 **Trên CVAT thật** (scene-0553, 1.142 cuboid, 9 lỗi chèn): bắt **9/9**, 27 cuboid bị cờ; IoU 3D của các box lỗi **0,12 → 0,89**
 khi áp dụng gợi ý (đo bằng chức năng tự áp dụng, nay đã bỏ).
@@ -216,9 +238,9 @@ người làm quyết định và tự sửa.
 - **Quy tắc đếm theo track:** chỉ dùng thống kê từ dữ liệu khi class có đủ box **và** đủ vật thể (`MIN_TRACKS_FOR_STATS` = 30), vì box cùng track
   gần như giống hệt nhau. Kết quả lẫn lộn: held-out giảm 1853 → 1549 cờ `BAD_SIZE` (không đổi ở `barrier`, `trafficcone`, `car`: đó là khác biệt giữa scene,
   không phải thiếu mẫu), nhưng cờ trong mẫu tăng 109 → 590 box vì class ít vật thể quay về khoảng định sẵn (`PRIOR_SIZE`) do tôi đặt tay và quá chặt
-  (truck, bus). **Các số trong bảng "Kết quả đã đo" và `configs/profile.json` chưa tính lại theo quy tắc này.**
+  (truck, bus). **Bảng "Kết quả đã đo" đã đo lại theo quy tắc này; `configs/profile.json` thì chưa tính lại.**
   Với dữ liệu của nhóm nên **tính lại profile** từ nhãn đã duyệt.
-- Lỗi lệch vị trí và ít điểm LiDAR có precision thấp (27–31%): nhiều cờ là nhiễu.
+- Cờ kích thước, lệch vị trí và ít điểm LiDAR có cận dưới precision thấp (26–44%): nhiều cờ có thể là nhiễu.
 - Kiểm tra hướng ngược cần **ego pose** (không có trong CVAT thô); hướng "phía trước" giả định là +x.
 - Chỉ thử trên nuScenes Mini, CVAT 2.81.1; extension trên CVAT thật chưa kiểm hết (xem [`extension/README.md`](extension/README.md)).
 - Mô phỏng pilot trong [`docs/reports/`](docs/reports/) dựa trên giả định, không phải thực nghiệm.
@@ -242,9 +264,9 @@ người làm quyết định và tự sửa.
 
 ## Kiểm thử
 ```powershell
-python -W error::ResourceWarning -m unittest discover -s tests   # 438 test (hình học, checker, gợi ý sửa, CVAT, server)
-node --test extension/test/lib.test.js extension/test/syntax.test.js   # 50 test JS (logic extension)
-python tests/mutation_check.py                                   # phá code có chủ đích: 104 đột biến, test phải bắt hết
+python -W error::ResourceWarning -m unittest discover -s tests   # 482 test (hình học, checker, gợi ý sửa, CVAT, server)
+node --test extension/test/lib.test.js extension/test/syntax.test.js   # 56 test JS (logic extension)
+python tests/mutation_check.py                                   # phá code có chủ đích: 130 đột biến, test phải bắt hết
 ```
 
 ## Giấy phép

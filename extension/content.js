@@ -7,7 +7,7 @@
   window.__cuboidQcLoaded = true;
 
   const state = { job: null, open: sessionStorage.getItem('cuboidQcOpen') === '1', busy: false, last: null,
-                  tab: 'results', openRules: new Set(), layout: null, verdicts: {}, leadNotes: {}, events: [], uiBase: null, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, msg: '', err: '' };
+                  tab: 'results', openRules: new Set(), layout: null, verdicts: {}, leadNotes: {}, events: [], uiBase: null, confirmClear: false, groupBy: 'object', expanded: new Set(), autoExpand: false, showWarn: false, scrollToActive: false, rules: null, rulesErr: '', rulesMsg: '', rulesBusy: false, draft: null, confirmReset: false, pendingPreset: '', filter: { severity: '', issue: '' }, views: {}, viewOpen: '', adds: {}, msg: '', err: '' };
   const NL = String.fromCharCode(10);
   let host = null;
   let els = {};
@@ -21,10 +21,10 @@
     BOX_OFFSET: 'Tâm box lệch khỏi đám điểm LiDAR.',
     TRACK_SIZE_DRIFT: 'Kích thước lệch so với keyframe chuẩn của track (guideline 4.1: giữ nguyên ±5% mỗi chiều). Ngoại lệ được phép: xe mở cửa, hạ sàn, bốc dỡ hàng, người ngồi/cúi, lên/xuống xe, đầu kéo ghép/tháo rơ-moóc. Cờ chỉ để tham khảo, gặp ngoại lệ thì bỏ qua.',
     YAW_JUMP: 'Hướng (yaw) nhảy đột ngột giữa hai keyframe.',
-    IMPLAUSIBLE_MOTION: 'Vận tốc suy ra từ các keyframe vô lý với loại vật này.',
     LONG_OCCLUSION: 'Bị che quá 6 keyframe mà vẫn giữ cùng ID: nên kết thúc track và tạo track mới.',
     OUT_OF_SCOPE: 'Box nằm ngoài phạm vi gán nhãn của class (50/40/30 m); lẽ ra phải đặt Outside.',
     BOX_GROUND: 'Đáy box lơ lửng hoặc chìm so với mặt đất quanh nó (guideline: đáy chạm đường). Mặt đất ước lượng từ điểm LiDAR; bỏ qua khi thiếu điểm đất.',
+    MISSING_BOX: 'Nhiều detector 3D cùng thấy một vật có điểm LiDAR ở đây nhưng chưa có box nào. Kiểm tra point cloud: có vật thì thêm box, không có thì bấm Báo nhầm.',
   };
   const helpOf = (i) => ISSUE_HELP[i] || i;
 
@@ -84,7 +84,8 @@
         return { status: r.status, json: r.json };
       }
       const dev = window.__QC_DEV;
-      if (!dev) throw new Error('Không có chrome.runtime và không có window.__QC_DEV');
+      // Extension bi Reload ma trang chua F5: content script cu mat chrome.runtime.
+      if (!dev) throw new Error(STALE);
       const headers = { 'X-QC-Token': dev.token, 'X-QC-Client': 'cuboid-qc-extension' };
       let body;
       if (opts.bytes) body = opts.bytes;
@@ -109,6 +110,17 @@
         const r = await fetch(origin + path, { credentials: 'same-origin' });
         if (!r.ok) throw fail(r, 'GET ' + path);
         return new Uint8Array(await r.arrayBuffer());
+      },
+      // Duy nhat de them track moi (L.writeTrack), bang phien dang nhap san cua trinh duyet + ma CSRF trong cookie
+      async patchJson(path, body) {
+        const r = await fetch(origin + path, { method: 'PATCH', credentials: 'same-origin', body: JSON.stringify(body),
+          headers: { ...accept, 'Content-Type': 'application/json', 'X-CSRFToken': L.csrfToken(document.cookie) } });
+        if (!r.ok) {
+          let why = '';
+          try { why = (await r.text()).slice(0, 200); } catch (e) { /* khong doc duoc than loi */ }
+          throw new Error(`CVAT từ chối ghi (HTTP ${r.status})${why ? ': ' + why : ''}`);
+        }
+        return r.json();
       },
     };
   }
@@ -370,6 +382,19 @@
       .tools .pos { min-width: 0; }
     }
     /* man hinh thap: thu gon o so lieu de danh cho danh sach */
+    .tag.exp { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--warn); border-radius: 4px;
+               color: var(--warn); font-size: 10px; font-weight: 700; line-height: 15px; vertical-align: middle; }
+    .bev { margin-top: 8px; cursor: default; }
+    .bev canvas { display: block; border-radius: 6px; border: 1px solid var(--line2); max-width: 100%; }
+    .bevlg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-size: 11px; color: var(--tx3); }
+    .bevlg b { font-weight: 600; }
+    .bevlg .c { color: var(--acc); } .bevlg .a { color: #b8c0cf; } .bevlg .e { color: var(--ok); }
+    .bevmsg { font-size: 12px; color: var(--tx2); padding: 4px 0; }
+    .bevmsg.err { color: var(--err); }
+    .addbox { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--tx2); }
+    .addbox .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .addbox .err { color: var(--err); } .addbox .ok { color: var(--ok); } .addbox .warn { color: var(--warn); }
+    .addbox ul { margin: 4px 0 0; padding-left: 18px; }
     @media (max-height: 640px) {
       .kpis { gap: 4px; padding-bottom: 6px; }
       .kpi { display: flex; align-items: baseline; gap: 5px; padding: 3px 7px; }
@@ -382,10 +407,13 @@
   const ISSUE_NAME = {
     LOW_LIDAR_PTS: 'Ít điểm LiDAR', BAD_SIZE: 'Sai kích thước', OVERLAP: 'Chồng box',
     HEADING_REVERSED: 'Ngược hướng', BOX_OFFSET: 'Box lệch điểm', TRACK_SIZE_DRIFT: 'Đổi kích thước',
-    YAW_JUMP: 'Nhảy hướng', IMPLAUSIBLE_MOTION: 'Chuyển động vô lý', LONG_OCCLUSION: 'Che quá lâu',
-    OUT_OF_SCOPE: 'Ngoài phạm vi', BOX_GROUND: 'Đáy lệch đất',
+    YAW_JUMP: 'Nhảy hướng', LONG_OCCLUSION: 'Che quá lâu',
+    OUT_OF_SCOPE: 'Ngoài phạm vi', BOX_GROUND: 'Đáy lệch đất', MISSING_BOX: 'Thiếu box',
   };
   const nameOf = (i) => ISSUE_NAME[i] || i;
+  const EXP_TIP = 'Tính năng thử nghiệm: bỏ phiếu 3 detector 3D. Trên 2 cảnh nuScenes model chưa thấy: bắt ~70% box thiếu có ≥5 điểm, '
+    + '~9 báo nhầm / 100 frame. Nút Thêm box vào CVAT chưa được kiểm trên CVAT thật.';
+  const expTag = () => h('span', { class: 'tag exp', title: EXP_TIP }, 'Thử nghiệm');
 
   /** replaceChildren nhung bo qua null / false (tranh chu "null" lot vao giao dien). */
   function put(el, ...nodes) {
@@ -788,11 +816,11 @@
         h('div', { class: 'rh' },
           h('input', { type: 'checkbox', checked: !off, disabled: state.rulesBusy, title: off ? 'Bật kiểm tra' : 'Tắt kiểm tra',
                        onchange: (e) => toggle(c.id, e.target.checked) }),
-          h('span', { class: 'n', title: [c.name, c.rule, c.id].join(NL) }, ISSUE_NAME[c.id] || c.name),
+          h('span', { class: 'n', title: [c.name, c.rule, c.id].join(NL) }, ISSUE_NAME[c.id] || c.name, c.experimental || L.isExperimental(c.id) ? expTag() : null),
           off ? h('button', { class: 'more', title: open ? 'Thu gọn' : 'Xem tham số', 'aria-expanded': String(open), onclick: () => flip(c.id) },
             open ? '▾' : '▸') : null),
         off && open ? h('div', { class: 'd' }, c.rule) : null,
-        !c.enabled ? h('div', { class: 'need' }, 'Chưa chạy: cần ego pose') : null,
+        !c.enabled ? h('div', { class: 'need' }, c.id === 'MISSING_BOX' ? 'Chưa chạy: server chưa nạp kết quả detector (--detections)' : 'Chưa chạy: cần ego pose') : null,
         open && fields.length ? h('div', { class: 'flds' }, fields.map(field)) : null);
     };
 
@@ -1064,6 +1092,7 @@
     const isFp = (it, n) => { const i = L.noteIssue(n); return !!i && state.verdicts[L.verdictKey(it.token, i)] === 'fp'; };
     const flagsOf = (its) => its.reduce((n, it) => n + new Set(it.notes.map(L.noteIssue).filter(Boolean)).size, 0);
     const fpOf = (its) => its.reduce((n, it) => n + new Set(it.notes.filter((nt) => isFp(it, nt)).map(L.noteIssue)).size, 0);
+    const idText = (it, cid) => (it.kind === 'missing' ? '+' : cid === null ? '#?' : '#' + cid);   // '+': chua co box, can them
     const itemRow = (it, showObject, hideTitle) => {
       const cid = L.uiIdOf(state.uiIds, it);
       // goi y sua chi can mot dong rieng khi co ghi chu khong tu noi duoc viec phai lam
@@ -1071,10 +1100,11 @@
       const done = flagsOf([it]) > 0 && fpOf([it]) === flagsOf([it]);
       return h('div', pressable(() => go(it), { class: 'it ' + it.severity + (state.active === it.token ? ' act' : '') + (done ? ' done' : ''),
                                                 title: 'Bấm: nhảy tới frame và chọn đối tượng này trong danh sách bên phải của CVAT' }),
-        h('span', { class: 'fr' + (showObject ? ' id' : '') }, showObject ? (cid === null ? '#?' : '#' + cid) : 'Frame ' + it.frame),
+        h('span', { class: 'fr' + (showObject ? ' id' : '') }, showObject ? idText(it, cid) : 'Frame ' + it.frame),
         h('div', { class: 'grow' },
           hideTitle ? null : h('div', { class: 't', title: it.issues.map(helpOf).join(NL) },
-            it.issues.map(nameOf).join(', '), h('span', { class: 'sub' }, showObject ? ` (${it.label})` : '')),
+            it.issues.map(nameOf).join(', '), h('span', { class: 'sub' }, showObject ? ` (${it.label})` : ''),
+            it.issues.some(L.isExperimental) ? expTag() : null),
           it.notes.map((n) => {                                                       // moi co co ly do rieng va phan quyet rieng
             const issue = L.noteIssue(n);
             const key = issue ? L.verdictKey(it.token, issue) : null;
@@ -1087,7 +1117,55 @@
                   onclick: (e) => { e.stopPropagation(); setVerdict(key, marked ? null : 'fp', it); } }, 'Báo nhầm') : null),
               marked ? noteInput(key, 'Ghi chú cho lead (vì sao nhầm)') : null);
           }),
-          explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text) : null));
+          explain ? h('div', { class: 'fix', title: it.fix.text }, it.fix.text) : null,
+          it.kind === 'missing' && state.viewOpen === it.token ? bevBlock(it) : null));
+    };
+    const bevBlock = (it) => {
+      const v = state.views[it.token];
+      const stop = (e) => e.stopPropagation();                  // bam trong khung khong nhay lai frame
+      if (!it.job) return h('div', { class: 'bev bevmsg', onclick: stop }, 'Kết quả này chưa có dữ liệu khung nhìn: bấm Chạy QC lại.');
+      if (!v || v.status === 'loading') return h('div', { class: 'bev bevmsg', onclick: stop }, 'Đang tải điểm LiDAR quanh chỗ thiếu box…');
+      if (v.status === 'err') return h('div', { class: 'bev bevmsg err', onclick: stop }, v.err);
+      const cv = h('canvas', { 'aria-label': `Nhìn từ trên xuống quanh chỗ nghi thiếu box ${it.label}, frame ${it.frame}` });
+      drawBev(cv, it, v.data);
+      const shown = v.data.points.length / 3;
+      return h('div', { class: 'bev', onclick: stop, onmousedown: stop },
+        cv,
+        h('div', { class: 'bevlg' },
+          h('span', { class: 'c' }, h('b', {}, '┅'), ' box model đề xuất'),
+          h('span', { class: 'a' }, h('b', {}, '□'), ' box đã gán'),
+          h('span', { class: 'e' }, h('b', {}, '▲'), ' xe (mũi hướng lên)'),
+          h('span', {}, `nhìn từ trên, ${2 * v.data.r}×${2 * v.data.r} m, `,
+            shown < v.data.n ? `${shown}/${v.data.n} điểm` : `${v.data.n} điểm`)),
+        addBlock(it));
+    };
+    const addBlock = (it) => {
+      const a = state.adds['m' + it.group];
+      const grp = L.missingGroup(r.items, it);
+      const span = grp.length > 1 ? `frame ${grp[0].frame}–${grp[grp.length - 1].frame}, ${grp.length} keyframe` : `frame ${it.frame}`;
+      const issueList = (issues) => h('ul', {}, issues.slice(0, 6).map((i) => h('li', {}, `Frame ${i.frame}: `, i.notes.map((n) => L.actionOf(n, state.uiIds) || n).join('; '))),
+        issues.length > 6 ? h('li', {}, `… và ${issues.length - 6} mục khác`) : null);
+      const cancel = h('button', { class: 'b sm ghost', onclick: () => { delete state.adds['m' + it.group]; render(); } }, 'Hủy');
+      if (!a) {
+        return h('div', { class: 'addbox' },
+          h('button', { class: 'b sm', title: 'Dựng track từ box model đề xuất cho cả nhóm, chạy QC trên track đó, rồi mới hỏi có ghi không',
+                        onclick: () => checkAdd(it) }, `Thêm box ${it.label} vào CVAT (${span})…`), expTag());
+      }
+      if (a.status === 'checking') return h('div', { class: 'addbox' }, 'Đang dựng track và chạy QC trên box đề xuất…');
+      if (a.status === 'writing') return h('div', { class: 'addbox' }, 'Đang thêm track vào CVAT…');
+      if (a.status === 'err') return h('div', { class: 'addbox' }, h('div', { class: 'err' }, a.err), h('div', { class: 'row' },
+        h('button', { class: 'b sm', onclick: () => { delete state.adds['m' + it.group]; checkAdd(it); } }, 'Thử lại'), cancel));
+      const errs = a.res.issues.filter((i) => i.severity === 'ERROR'), warns = a.res.issues.filter((i) => i.severity !== 'ERROR');
+      const forced = (a.res.forced || []).length ? h('div', { class: 'd' }, `Đã xét cả ${a.res.forced.map(nameOf).join(', ')} (đang tắt trong thẻ Luật) vì box sắp được thêm vào job.`) : null;
+      if (a.status === 'blocked') {
+        return h('div', { class: 'addbox' }, h('div', { class: 'err' }, `Không thêm: box đề xuất có ${errs.length} lỗi khi chạy QC`), issueList(errs), forced,
+          h('div', { class: 'row' }, cancel));
+      }
+      return h('div', { class: 'addbox' },
+        h('div', { class: 'ok' }, `QC box đề xuất: không có lỗi${warns.length ? `, ${warns.length} cảnh báo` : ''}. Track ${a.res.label}, ${span}, kích thước giữ cố định.`),
+        warns.length ? h('div', { class: 'warn' }, issueList(warns)) : null, forced,
+        h('div', {}, 'Trang sẽ tải lại để CVAT hiện box mới: lưu job (Ctrl+S) trước, phần chưa lưu sẽ mất. Box do model đoán, kiểm và chỉnh lại sau khi thêm.'),
+        h('div', { class: 'row' }, h('button', { class: 'b sm primary', onclick: () => confirmAdd(it) }, 'Đã lưu, thêm vào CVAT và tải lại'), cancel));
     };
     const groupHead = (g, common) => {
       const open = state.expanded.has(g.key);
@@ -1098,9 +1176,10 @@
       return h('div', pressable(flip, { class: 'gh ' + (done ? 'done' : g.errors ? 'e' : 'w') + (open ? ' open' : '') + (cur ? ' cur' : ''), 'aria-expanded': String(open),
                                         title: (open ? 'Thu gọn' : 'Mở rộng') + (done ? '. Mọi cờ của đối tượng này đã báo nhầm' : '') }),
         h('span', { class: 'chev' }, open ? '▾' : '▸'),
-        h('span', { class: 'cid' + (g.cid === null ? ' na' : ''), title: g.cid === null ? 'Chưa rõ ID trong CVAT' : 'Đối tượng ' + g.cid },
-          g.cid === null ? '#?' : '#' + g.cid),
-        h('span', { class: 'gl' }, g.label),
+        h('span', { class: 'cid' + (g.cid === null ? ' na' : ''),
+                    title: g.items[0].kind === 'missing' ? 'Chưa có box: cần thêm mới' : g.cid === null ? 'Chưa rõ ID trong CVAT' : 'Đối tượng ' + g.cid },
+          idText(g.items[0], g.cid)),
+        h('span', { class: 'gl' }, g.label, g.items[0].kind === 'missing' ? expTag() : null),
         h('span', { class: 'gi', title: common ? common.map(helpOf).join(NL) : null }, common ? common.map(nameOf).join(', ') : ''),
         h('span', { class: 'cc' },
           g.errors ? h('span', { class: 'pill e' }, g.errors + ' lỗi') : null,
@@ -1115,7 +1194,7 @@
     };
     const list = h('div', { class: 'list' + (state.groupBy === 'frame' ? ' byframe' : '') + (state.busy && r ? ' busy' : ''), 'aria-busy': String(state.busy) },
       !r ? (state.busy ? h('div', { class: 'empty' }, h('div', { class: 'et' }, h('span', { class: 'spin' }), 'Đang đọc job và kiểm tra…'), 'Lần đầu phải nạp point cloud nên lâu hơn.') :
-        h('div', { class: 'empty' }, h('div', { class: 'et' }, 'Chưa có kết quả QC cho job này'), 'Bấm Chạy QC. Tool chỉ đọc nhãn và point cloud, không ghi gì vào CVAT.')) :
+        h('div', { class: 'empty' }, h('div', { class: 'et' }, 'Chưa có kết quả QC cho job này'), 'Bấm Chạy QC. Tool chỉ đọc nhãn và point cloud; chỉ ghi vào CVAT khi bạn bấm Thêm box ở mục thiếu box.')) :
       !r.items.length ? h('div', { class: 'empty ok' }, h('div', { class: 'et' }, '✓ Không phát hiện lỗi'), 'Soát box thiếu bằng mắt (tool không bắt được) rồi nộp.') :
       !items.length ? h('div', { class: 'empty' }, 'Không có mục khớp bộ lọc.', h('br'), h('button', { class: 'b sm', onclick: clearFilter }, 'Bỏ lọc')) :
       state.groupBy === 'frame' ?
@@ -1123,8 +1202,8 @@
         groups.map(objectBlock));
 
     // ---- chan panel: chi doc, phim tat
-    const foot = r ? h('div', { class: 'foot' }, h('span', { class: 'tx', title: 'Số mục đang hiện (sau bộ lọc) / tổng số mục có cờ. Tool chỉ đọc, không ghi gì vào job' },
-        h('b', { class: 'num' }, items.length === r.items.length ? r.items.length : `${items.length}/${r.items.length}`), ' mục · chỉ đọc, không ghi vào CVAT'),
+    const foot = r ? h('div', { class: 'foot' }, h('span', { class: 'tx', title: 'Số mục đang hiện (sau bộ lọc) / tổng số mục có cờ. Tool chỉ ghi vào CVAT khi bạn bấm Thêm box ở mục thiếu box' },
+        h('b', { class: 'num' }, items.length === r.items.length ? r.items.length : `${items.length}/${r.items.length}`), ' mục · chỉ ghi khi bấm Thêm box'),
       r.items.length ? h('span', { title: 'Khi con trỏ đang ở trong panel' }, h('span', { class: 'kbd' }, 'J'), ' ', h('span', { class: 'kbd' }, 'K'), ' chuyển mục') : null) : null;
 
     els.panel.className = 'panel' + (r ? ' tall' : '');
@@ -1177,6 +1256,8 @@
       addQcTime(out.seconds);
       state.expanded = new Set();
       state.autoExpand = true;
+      state.views = {};                                         // point cloud / box da doi: tai lai khung nhin khi mo
+      state.adds = {};
       // ID hien trong danh sach doi tuong cua CVAT: tinh theo vi tri luc MO TRANG roi giu nguyen (CVAT khong danh so lai sau khi xoa box)
       const fresh = L.uiIdMap(out.annotations);
       if (!state.uiBase) state.uiBase = fresh;
@@ -1278,10 +1359,117 @@
       if (currentFrame() !== item.frame) return openObject(item);
       await sleep(700);                                      // doi CVAT dung xong danh sach doi tuong cua frame moi
     }
+    if (item.kind === 'missing') {                           // chua co doi tuong de chon: hien khung nhin quanh cho can them box
+      setMsg(`Frame ${item.frame}: nghi thiếu box ${item.label} ở (${item.pos[0]}; ${item.pos[1]}), cách xe ${item.dist} m`);
+      return openView(item);
+    }
     const cid = L.uiIdOf(state.uiIds, item);
     if (cid !== null && await activateInSidebar(cid)) {
       setMsg(`Đã chọn đối tượng ${cid}, frame ${item.frame}`);
     }
+  }
+
+  const VIEW_R = 12;                                         // khung nhin box thieu: o vuong 24 x 24 m
+  const VIEW_PX = 280;
+
+  /** Mo khung nhin tu tren xuong cua muc thieu box: lay diem LiDAR quanh cho do tu server QC (chi doc). */
+  async function openView(item) {
+    state.viewOpen = item.token;
+    const v = state.views[item.token];
+    if (!item.job || (v && v.status !== 'err')) { render(); return; }
+    state.views[item.token] = { status: 'loading' };
+    render();
+    let out;
+    try {
+      const r = await server.call('GET', L.viewPath(item, VIEW_R));
+      out = r.status === 200 ? { status: 'ok', data: r.json } : { status: 'err', err: (r.json && r.json.error) || `Server QC: HTTP ${r.status}` };
+    } catch (e) { out = { status: 'err', err: e.message }; }
+    if (state.views[item.token] && state.views[item.token].status === 'loading') state.views[item.token] = out;   // chua bi Chay QC moi xoa
+    render();
+  }
+
+  /** Nut "Them box vao CVAT": server dung track cho ca nhom va chay QC tren track do; chua ghi gi. */
+  async function checkAdd(item) {
+    const key = 'm' + item.group;
+    state.adds[key] = { status: 'checking' };
+    render();
+    let out;
+    try {
+      const res = await L.proposeTrack({ cvat: makeCvat(state.job.origin), server },
+        { jobId: state.job.jobId, items: L.missingGroup(state.last.result.items, item), onProgress: (m) => setMsg(m) });
+      out = { status: res.ok ? 'ready' : 'blocked', res };
+    } catch (e) { out = { status: 'err', err: e.message }; }
+    if (state.adds[key] && state.adds[key].status === 'checking') state.adds[key] = out;
+    render();
+  }
+
+  /** Nguoi dung da xac nhan: ghi track vao job roi tai lai trang (CVAT chi hien box ghi tu ngoai sau khi tai lai). */
+  async function confirmAdd(item) {
+    const key = 'm' + item.group, a = state.adds[key];
+    if (!a || a.status !== 'ready') return;
+    state.adds[key] = { ...a, status: 'writing' };
+    render();
+    try {
+      await L.writeTrack(makeCvat(state.job.origin), state.job.jobId, a.res.track);
+      logEvent({ e: 'add', issue: 'MISSING_BOX', label: a.res.label, frame: item.frame, d: `keyframes=${a.res.track.shapes.length}` });
+      saveLast();
+      location.reload();
+    } catch (e) {
+      state.adds[key] = { ...a, status: 'err', err: e.message };
+      render();
+    }
+  }
+
+  /** Ve khung nhin: diem LiDAR (mau theo do cao so voi mat dat uoc luong), box da gan (xam), box de xuat (net dut), xe. */
+  function drawBev(canvas, item, d) {
+    const S = VIEW_PX, dpr = window.devicePixelRatio || 1;
+    canvas.width = S * dpr;
+    canvas.height = S * dpr;
+    canvas.style.width = canvas.style.height = S + 'px';
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.scale(dpr, dpr);
+    g.fillStyle = '#0b0e13';
+    g.fillRect(0, 0, S, S);
+    const m = L.bevMap(d.x, d.y, d.r, S);
+    const P = d.points;
+    const zs = [];
+    for (let i = 2; i < P.length; i += 3) zs.push(P[i]);
+    zs.sort((a, b) => a - b);
+    const ground = zs.length ? zs[Math.floor(zs.length * 0.05)] : 0;          // mat dat ~ phan vi 5% do cao trong khung
+    for (let i = 0; i < P.length; i += 3) {
+      const hgt = P[i + 2] - ground;
+      const [u, v] = m.px(P[i], P[i + 1]);
+      if (hgt < 0.25) g.fillStyle = 'rgba(120,128,145,0.45)';                // sat dat: mo
+      else { const t = Math.min(1, (hgt - 0.25) / 2); g.fillStyle = `rgb(${Math.round(80 + 175 * t)},${Math.round(200 - 40 * t)},${Math.round(230 - 170 * t)})`; }
+      g.fillRect(u - 0.8, v - 0.8, 1.6, 1.6);
+    }
+    const outline = (x, y, l, w, yaw, color, dash, width) => {
+      const c = L.boxCorners(x, y, l, w, yaw).map(([a, b]) => m.px(a, b));
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.setLineDash(dash);
+      g.beginPath();
+      c.forEach(([u, v], k) => (k ? g.lineTo(u, v) : g.moveTo(u, v)));
+      g.closePath();
+      g.stroke();
+      const [cu, cv] = m.px(x, y), fu = (c[0][0] + c[1][0]) / 2, fv = (c[0][1] + c[1][1]) / 2;   // vach tu tam toi mui
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(cu, cv); g.lineTo(fu, fv); g.stroke();
+    };
+    for (const [x, y, l, w, yaw] of item.near || []) outline(x, y, l, w, yaw, '#b8c0cf', [], 1.2);
+    const [bx, by, , bl, bw, , byaw] = item.box;
+    outline(bx, by, bl, bw, byaw, '#4c9aff', [5, 3], 2);
+    const [eu, ev] = m.px(0, 0);                                                // xe thu: tam giac mui huong len (x ve truoc)
+    if (eu >= 0 && eu <= S && ev >= 0 && ev <= S) {
+      g.fillStyle = '#3dbd84';
+      g.beginPath(); g.moveTo(eu, ev - 7); g.lineTo(eu - 5, ev + 5); g.lineTo(eu + 5, ev + 5); g.closePath(); g.fill();
+    }
+    const bar = 5 * m.scale;                                                    // thuoc 5 m
+    g.strokeStyle = '#e7eaf0'; g.lineWidth = 2; g.setLineDash([]);
+    g.beginPath(); g.moveTo(10, S - 12); g.lineTo(10 + bar, S - 12); g.stroke();
+    g.fillStyle = '#e7eaf0'; g.font = '11px "Segoe UI", sans-serif';
+    g.fillText('5 m', 14 + bar, S - 8);
   }
 
   /** Du phong khi khong dat duoc o frame: mo bang lien ket (tai lai trang; ket qua QC duoc khoi phuc tu sessionStorage). */

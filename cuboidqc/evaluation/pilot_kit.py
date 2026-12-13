@@ -48,7 +48,9 @@ PLAN_COLS = ["task", "scene", "annotator", "group"]
 MISS_COLS = ["miss_rule", "miss_other", "damaged"]     # loi chen con sot (4 rule kiem / ngoai 4 rule), box dung bi lam hong
 ROUND_COLS = ["task", "round", "accepted", "iou3d_mean", "iou_err", "unresolved"] + MISS_COLS + ["time"]
 LOG_COLS = ["task_id", "group", "annotator_id", "rounds_returned", "iou3d_mean", "iou_final", "minutes", "minutes_total", "accepted"] + MISS_COLS
-PILOT_ISSUES = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED")      # 4 rule cua de (bo luat n2_04c)
+# kiem tra dang bat trong bo luat n2_04c: 4 rule cua de + tim box thieu (MISSING_BOX chi chay khi server co --detections;
+# khong co loi chen nao thuoc loai nay nen khong doi cach phan loai loi bi sot)
+PILOT_ISSUES = ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "HEADING_REVERSED", "MISSING_BOX")
 
 
 # ------------------------------------------------------------------ ke hoach

@@ -101,13 +101,13 @@ class TestAuthAndCache(ServerCase):
         self.assertEqual(code, 200)
         ids = [c["id"] for c in body["checks"]]
         for want in ("LOW_LIDAR_PTS", "BAD_SIZE", "OVERLAP", "BOX_OFFSET", "HEADING_REVERSED", "TRACK_SIZE_DRIFT",
-                     "YAW_JUMP", "IMPLAUSIBLE_MOTION", "LONG_OCCLUSION", "OUT_OF_SCOPE"):
+                     "YAW_JUMP", "LONG_OCCLUSION", "OUT_OF_SCOPE"):
             self.assertIn(want, ids)
+        self.assertNotIn("IMPLAUSIBLE_MOTION", ids)                       # da bo
         self.assertEqual(body["size_source"], qs.qcrules.SIZE_SOURCE)
         self.assertFalse(body["has_ego_pose"])                           # khong co --meta
         enabled = {c["id"]: c["enabled"] for c in body["checks"]}
         self.assertFalse(enabled["HEADING_REVERSED"])                    # can ego pose
-        self.assertFalse(enabled["IMPLAUSIBLE_MOTION"])
         self.assertTrue(enabled["TRACK_SIZE_DRIFT"])
         self.assertNotIn(TOKEN, json.dumps(body))
         self.assertEqual(body["size_ranges"], {c: v.get("dims") for c, v in self.service.profile.get("size_ranges", {}).items()})
@@ -295,7 +295,8 @@ class TestDemoThroughServer(unittest.TestCase):
         saved = ({k: getattr(qs.qcrules, k) for k in qs.qcrules.CONFIG_KEYS}, set(qs.qcrules.DISABLED_CHECKS))
         self.addCleanup(lambda: ([setattr(qs.qcrules, k, v) for k, v in saved[0].items()],
                                  setattr(qs.qcrules, "DISABLED_CHECKS", saved[1])))     # preset doi cau hinh toan cuc: tra lai
-        svc = qs.QcService(None, meta, preset="nuscenes")          # quy uoc nuScenes (khac du lieu VinFast cua nhom)
+        svc = qs.QcService(None, meta, preset="n2_04c")            # quy uoc nuScenes (khac du lieu VinFast cua nhom)
+        svc.ruleset.set({"LOW_FRAC": 0.2}, ["BOX_GROUND"], save=False)   # bat moi luat tru dat (nhu bo `nuscenes` cu)
         httpd = qs.serve(svc, TOKEN, port=0, quiet=True)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
